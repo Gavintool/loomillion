@@ -66,6 +66,7 @@ dialog.addEventListener('cancel',event=>{
 });
 const community=feedback({modal,api,dialog});
 const icons = {
+  bug:'M4 0h2v2h4V0h2v2h-1v2h2v2h2V4h1v4h-3v1h3v2h-3v1h2v3h-2v-1h-2v1H5v-1H3v1H1v-3h2v-1H0V9h3V8H0V4h1v2h2V4h2V2H4z M5 6v1h6V6z M7 9v4h2V9z',
   calendar:'M3 0h2v2h6V0h2v2h3v14H0V2h3z M2 6v8h12V6z M4 8h3v2H4z M9 8h3v2H9z M4 11h3v2H4z',
   trophy:'M3 1h10v1h3v5h-1v1h-2v1h-2v1H9v2h3v1h1v2H3v-2h1v-1h3v-2H5V9H3V8H1V7H0V2h3z M2 4v2h1v1h1V4z M12 4v3h1V6h1V4z',
   player:'M6 0h4v1h1v1h1v4h-1v1h-1v1H6V7H5V6H4V2h1V1h1z M4 9h8v1h2v2h1v4H1v-4h1v-2h2z',
@@ -149,7 +150,10 @@ function home() {
         <button class="big gold" data-action="daily">${icon('play')}${dailyLabel}</button>
         <button class="big" data-action="practice">${icon('infinity')}Unlimited</button>
         <button class="help-game" data-action="contribute">${icon('star')} Help improve Loomillion</button>
-        <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
+        <div class="home-links">
+          <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
+          <button class="archive-link" data-action="reportBug">${icon('bug')}Report a bug</button>
+        </div>
       </div>
     </section>
     <footer class="home-footer">
@@ -220,7 +224,7 @@ async function board(dayFilter, setFilter) {
     <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
     ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${escapeText(row.nickname)}${row.realName ? ` <small>[${escapeText(row.realName)}]</small>` : ''}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
       : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
-    <p class="fine">One score per player per day. Ties share a rank.</p>
+    <p class="fine">Ties share a rank. Names in brackets appear only when players choose to share them.</p>
     <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
     <button class="big gold" data-action="${round ? 'close' : 'daily'}">${round ? 'Back to results' : active && current ? dailyTitle() : 'Open current daily'}</button>`);
 }
@@ -388,6 +392,7 @@ function account(playAfter = false) {
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
       <h3 id="admin-title">Admin settings</h3>
       <button class="big" data-action="inbox">Review suggestions</button>
+      <button class="big" data-action="bugs">Bug reports</button>
       <button class="big" data-action="usernames">Review usernames</button>
       <div class="admin-set">
         <strong>Everyone</strong>
@@ -748,6 +753,7 @@ function results() {
     <h2>Your answers</h2>
     ${round.results.map(reviewItem).join('')}
     <button class="big gold" data-action="home">Back home</button>
+    <button class="switch-account set-link" data-action="reportBug">Report a bug</button>
   </section>`;
   for (const input of main.querySelectorAll('.find-answer')) {
     const details = input.closest('details');
@@ -793,6 +799,8 @@ document.addEventListener('click', e => {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
     case 'contribute': community.homeForm(); break;
     case 'inbox': community.inbox(); break;
+    case 'reportBug': community.reportBug(round?.mode); break;
+    case 'bugs': if (profile.admin) community.bugs(); break;
     case 'usernames': reviewUsernames().catch(failure); break;
     case 'missing': community.form(round.ids.map(id=>catalog.find(q=>q.id===id)),button.dataset.id); break;
     case 'archive': archive(button.dataset.day).catch(failure); break;
