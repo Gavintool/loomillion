@@ -17,7 +17,7 @@ button {cursor:pointer;touch-action:manipulation}
 svg {display:block;width:1em;height:1em;flex:none;shape-rendering:crispEdges}
 .landscape {
   position:fixed;inset:0;z-index:-1;
-  background:url('/campus.png') center / 100% 100% no-repeat;
+  background:linear-gradient(#101e3b29,#101e3b29),url('/campus.png') center / 100% 100% no-repeat;
 }
 header {
   position:absolute;inset:0 0 auto;z-index:1;display:flex;align-items:center;justify-content:space-between;
