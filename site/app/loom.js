@@ -115,10 +115,14 @@ const ownerButton = `<button class="tool owner-launch" data-action="dashboard">$
 async function dashboard() {
   if (!profile.admin || round) return;
   dialog.close();
-  await ownerDashboard({main,api,modal,dialog,icon,profile});
+  await ownerDashboard({main,api,modal,dialog,icon,profile,failure});
 }
 
 function home() {
+  if (main.matches('.owner-page')) {
+    dialog.close();
+    dialog.replaceChildren();
+  }
   clearRiver();
   round = null;
   toolbar();

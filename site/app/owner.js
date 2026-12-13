@@ -10,7 +10,7 @@ const scoreSelect=(points=30)=>`<select name="points" aria-label="Rarity">${opti
   scores.slice(1).map((n,i)=>[n,tiers[i+1]+' · '+n]),points)}</select>`;
 const row=(points)=>`<div class="create-row"><input aria-label="Choice" name="choice" maxlength="90" required>${scoreSelect(points)}</div>`;
 
-export async function ownerDashboard({main,api,modal,dialog,icon,profile}) {
+export async function ownerDashboard({main,api,modal,dialog,icon,profile,failure}) {
   let data,tab='tomorrow',selected,query='',topic='',saving=false;
   main.className='owner-page';
   main.innerHTML=`<div class="owner-bar"><div>
@@ -35,6 +35,8 @@ export async function ownerDashboard({main,api,modal,dialog,icon,profile}) {
       status.textContent=message;
       render();
     } catch(e) {
+      if (!root.isConnected) return;
+      if (e.loginRequired) return failure(e);
       status.textContent=(message ? message+' ' : '')+e.message;
       content.innerHTML='<button data-action="dashboard">Reload dashboard</button>';
     }
@@ -133,6 +135,8 @@ export async function ownerDashboard({main,api,modal,dialog,icon,profile}) {
         if (input.type==='createQuestion') {tab='bank'; query=topic=''; selected=result.id;}
         await reload(message);
       } catch(error) {
+        if (!root.isConnected) return;
+        if (error.loginRequired) return failure(error);
         form.querySelector('[role=alert]').textContent=error.message;
       } finally {saving=false; submitter.disabled=false;}
     };
