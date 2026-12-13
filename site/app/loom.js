@@ -12,8 +12,7 @@ const serverTime = () => Date.now() + offset;
 const gameHost = document.querySelector('meta[name="game-host"]')?.content || '';
 // Keep a fallback session in memory only if the browser blocks cookies.
 let tabSession = '';
-let ownerInvite = location.hash.match(/^#owner=([a-f0-9]{64})$/)?.[1];
-if (ownerInvite) history.replaceState(null,'',location.pathname);
+if (location.hash.startsWith('#owner=')) history.replaceState(null,'',location.pathname);
 
 async function api(action, view = '') {
   const headers = {};
@@ -25,11 +24,17 @@ async function api(action, view = '') {
   });
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Connection lost. Reload the page to reconnect.');
   const data = await response.json();
-  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired});
+  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired,nameRequired:data.nameRequired});
   return data;
 }
 
 function failure(error) {
+  if (error.nameRequired) {
+    profile.nameRequired=true;
+    home();
+    nameEditor(true,true);
+    return;
+  }
   if (error.loginRequired) {
     tabSession = '';
     profile = {};
@@ -56,6 +61,9 @@ function failure(error) {
 const $ = (selector) => document.querySelector(selector);
 const main = $('main');
 const dialog = $('dialog');
+dialog.addEventListener('cancel',event=>{
+  if (dialog.querySelector('#profile-name[data-required]')) event.preventDefault();
+});
 const community=feedback({modal,api,dialog});
 const icons = {
   calendar:'M3 0h2v2h6V0h2v2h3v14H0V2h3z M2 6v8h12V6z M4 8h3v2H4z M9 8h3v2H9z M4 11h3v2H4z',
@@ -135,12 +143,12 @@ function home() {
       <div class="mascot" aria-hidden="true">
         ${icon('star')}${icon('star')}<img src="/pelican.png" alt="">${icon('star')}${icon('star')}
       </div>
-      <h1><img src="/wordmark.svg" alt="Loomilion"></h1>
+      <h1><img src="/wordmark.svg?v=2" alt="Loomillion"></h1>
       <p class="tagline">The rarer your answer, the higher your score!</p>
       <div class="modes">
         <button class="big gold" data-action="daily">${icon('play')}${dailyLabel}</button>
         <button class="big" data-action="practice">${icon('infinity')}Unlimited</button>
-        <button class="help-game" data-action="contribute">${icon('star')} Help improve Loomilion</button>
+        <button class="help-game" data-action="contribute">${icon('star')} Help improve Loomillion</button>
         <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
       </div>
     </section>
@@ -219,25 +227,31 @@ function dailyTitle() {
 }
 
 function needsNameChoice() {
-  return profile.realName===null || (profile.realName && profile.showName===null);
+  return profile.nameRequired || (profile.realName && profile.showName===null);
 }
 
 function nameField(value='',show=false) {
-  return `<label for="real-name">Real name <small>Optional but encouraged</small></label>
-    <input id="real-name" maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
+  return `<label for="real-name">Real name <small>Required</small></label>
+    <input id="real-name" name="realName" required maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
     <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name on public leaderboards so everyone can see who won.</label>`;
 }
 
 function nameEditor(setup,playAfter=false) {
-  const returning=!!profile.realName;
-  if (setup) modal(returning?'Share your name?':'Add your name?',`
-    <p>${returning?'Your saved name is private. You can show it beside your username on current and past leaderboards.':'Welcome back, '+profile.nickname+'! Would you like to add your name to your profile?'}</p>
+  const returning=!!profile.realName && !profile.nameRequired;
+  if (setup) modal(returning?'Share your name?':'Add your real name',`
+    <p>${returning?'Your saved name is private. You can show it beside your username on current and past leaderboards.':'Welcome back, '+escapeText(profile.nickname)+'! Enter your real name to continue. It stays private unless you choose to share it.'}</p>
     <form id="profile-name"></form>`);
   const form=$('#profile-name');
   form.innerHTML=nameField(profile.realName,profile.showName)+`
     <p role="status" class="feedback-error"></p>
     <button class="big ${setup?'gold':''}" type="submit">Save name</button>
-    ${setup?'<button class="switch-account set-link" type="submit" value="skip">Skip</button>':''}`;
+    ${setup && returning?'<button class="switch-account set-link" type="submit" value="skip">Keep private</button>':''}
+    ${setup && !returning?'<button class="switch-account set-link" type="button" data-action="logout">Sign out</button>':''}`;
+  if (setup && !returning) {
+    form.dataset.required='true';
+    dialog.querySelector('[data-action=close]').remove();
+    form.querySelector('#real-name').focus();
+  }
   form.onsubmit=async event=>{
     event.preventDefault();
     if (pending) return;
@@ -248,15 +262,19 @@ function nameEditor(setup,playAfter=false) {
       const realName=skip ? (profile.realName||'') : form.querySelector('#real-name').value;
       const showName=!skip && form.querySelector('#share-name').checked;
       const result=await api({type:'saveName',realName,showName});
+      profile.nameRequired=false;
       profile.showName=result.showName;
       form.querySelector('#share-name').checked=result.showName;
       profile.realName=result.realName;
       if (!form.isConnected || !dialog.open) return;
       if (!setup) {
-        feedback.textContent=result.showName?'Your name is visible on leaderboards.':result.realName?'Name saved privately.':'Your name has been cleared.';
+        feedback.textContent=result.showName?'Your name is visible on leaderboards.':'Name saved privately.';
         return;
       }
+      await refresh();
+      if (!form.isConnected || !dialog.open) return;
       dialog.close();
+      if (profile.admin && !playAfter) account();
     } catch(e) {feedback.textContent=e.message;return;}
     finally {pending=false;}
     if (playAfter) start('daily');
@@ -264,17 +282,16 @@ function nameEditor(setup,playAfter=false) {
 }
 
 function authForm(signup,playAfter) {
-  const owner = signup && !!ownerInvite;
+  const remember=read('remember')!==false;
   const submitLabel = signup ? 'Create account' : 'Sign in';
-  modal(owner ? 'Owner setup' : submitLabel, `
+  modal(submitLabel, `
     <div class="welcome-player"><img src="/pelican.png" alt="">
-      ${owner ? 'Choose your private admin login. Your username will appear on the leaderboard.' :
-        signup ? 'Your username appears on the leaderboard. Pick a nickname and use a new password.' :
-        'First time here since the reset? Create a new account to play Daily.'}
+      ${signup ? 'One account per player. Your real name stays private unless you share it.' :
+        'Sign in to play Daily and save your scores.'}
     </div>
     <form id="auth" method="post">
       <label for="username">Username</label>
-      <input id="username" name="username" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
+      <input id="username" name="username" value="${signup?'':escapeText(read('username')||'')}" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
       ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter.</p>' : ''}
       ${signup ? nameField() : ''}
       <label for="password">Password</label>
@@ -283,10 +300,11 @@ function authForm(signup,playAfter) {
         <button type="button" class="set-link" id="show-password">Show</button>
       </div>
       ${signup ? '<p class="fine">Use at least 5 characters. Save your password since there’s no email recovery.</p>' : ''}
+      <label class="share-name"><input type="checkbox" id="remember" ${remember?'checked':''}> Keep me signed in for 30 days</label>
       <p role="alert" id="saved"></p>
       <button class="big gold" type="submit">${submitLabel}${playAfter ? ' & play' : ''}</button>
     </form>
-    ${owner ? '' : `<button class="switch-account set-link" id="switch-account">${signup ? 'Already registered? Sign in' : 'Create a new account'}</button>`}`);
+    <button class="switch-account set-link" id="switch-account">${signup ? 'Already registered? Sign in' : 'Create a new account'}</button>`);
   const form = $('#auth');
   const feedback = $('#saved');
   const password = $('#password');
@@ -295,13 +313,14 @@ function authForm(signup,playAfter) {
     password.type = password.type==='password' ? 'text' : 'password';
     event.currentTarget.textContent = password.type==='password' ? 'Show' : 'Hide';
   };
-  if (!owner) $('#switch-account').onclick = () => {
+  $('#switch-account').onclick = () => {
     if (!pending) authForm(!signup,playAfter);
   };
   form.onsubmit = async event => {
     event.preventDefault();
     if (pending) return;
     const username=$('#username').value.trim();
+    const keep=$('#remember').checked;
     pending=true;
     submit.disabled=true;
     submit.textContent=signup ? 'Creating…' : 'Signing in…';
@@ -310,16 +329,22 @@ function authForm(signup,playAfter) {
       const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
       if (!form.isConnected || !dialog.open) return;
       const result = await api({type:signup?'signup':'login',username,password:password.value,
-        tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:$('#share-name').checked} : {}),...(owner ? {invite:ownerInvite} : {})});
+        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:$('#share-name').checked} : {})});
+      save('remember',keep);
+      save('username',keep?username:'');
+      if (keep && window.PasswordCredential && navigator.credentials?.store) {
+        try {
+          const credential=new PasswordCredential({id:username,password:password.value});
+          navigator.credentials.store(credential).catch(()=>{});
+        } catch { /* The browser may disable credential storage. */ }
+      }
       password.value='';
       tabSession = result.token || '';
-      ownerInvite = undefined;
       await refresh();
       if (!profile.nickname) throw Error('Could not open your session. Sign in again.');
       if (!form.isConnected || !dialog.open) return;
       dialog.close();
       if (needsNameChoice()) return nameEditor(true,playAfter);
-      if (owner) account();
     } catch(error) {
       feedback.textContent=error.message;
       return;
@@ -346,7 +371,8 @@ async function signOut() {
 }
 
 function account(playAfter = false) {
-  if (!profile.nickname) return authForm(!!ownerInvite,playAfter);
+  if (!profile.nickname) return authForm(false,playAfter);
+  if (profile.nameRequired) return nameEditor(true,playAfter);
   modal('My account', `
     <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${profile.nickname}</strong></div></div>
     <form id="profile-name"></form>
@@ -462,6 +488,7 @@ async function start(mode,day,set) {
         await refresh();
         if (!profile.nickname) return account(true);
       }
+      if (profile.nameRequired) return nameEditor(true,true);
       accept(await api({type:'start'}));
     } else if (mode === 'replay') {
       const data = await api(null,'replay&day='+encodeURIComponent(day)+'&set='+Number(set));
@@ -684,7 +711,7 @@ function results() {
 async function share() {
   const mode = roundLabel();
   const blocks = ['⬛','⬜','🟩','🟦','🟪','🟨'];
-  const text = `Loomilion · ${mode}\n${round.results.map(r => blocks[rarity(r)]).join('')} ${total(round)}/500`;
+  const text = `Loomillion · ${mode}\n${round.results.map(r => blocks[rarity(r)]).join('')} ${total(round)}/500`;
   try {
     await navigator.clipboard.writeText(text);
     if ($('#copied')) $('#copied').textContent = 'Score copied!';
@@ -699,6 +726,7 @@ document.addEventListener('click', e => {
   const button = e.target.closest('button[data-action]');
   if (!button || pending) return;
   const action = button.dataset.action;
+  if (profile.nameRequired && action!=='logout') return nameEditor(true,action==='daily');
   if (action !== 'sound' && action !== 'skip') chime([520]);
   switch (action) {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
@@ -746,6 +774,7 @@ async function checkDay(force = false) {
   try {
     const previousDay = homeDay;
     await refresh();
+    if (profile.nameRequired && !dialog.open) nameEditor(true);
     if (dialog.open && $('.archive-list') && previousDay !== homeDay) await archive();
   } catch(error) {
     if (!dialog.open) failure(error);
@@ -766,8 +795,7 @@ fitKeyboard();
 home();
 refresh().then(()=>{
   if (round || dialog.open) return;
-  if (ownerInvite) authForm(true,false);
-  else if (profile.nickname && needsNameChoice()) nameEditor(true);
+  if (profile.nickname && needsNameChoice()) nameEditor(true);
   else if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
     if (!profile.nickname) account(true);

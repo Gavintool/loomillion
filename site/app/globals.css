@@ -465,7 +465,7 @@ dialog:has(#auth) {padding-block:20px 25px;max-height:94svh}
   display:flex;align-items:center;gap:9px;margin:8px 0 0;
   color:#404961;font-size:14px;font-weight:800;line-height:1.25;cursor:pointer;
 }
-#auth #share-name,#profile-name #share-name {
+#auth #share-name,#auth #remember,#profile-name #share-name {
   width:19px;height:19px;margin:0;padding:0;flex:none;accent-color:var(--red);
 }
 .rank small {font-size:.9em;color:#4b5569;font-weight:700}

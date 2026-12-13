@@ -71,7 +71,7 @@ export function feedback({modal,api,dialog}) {
       try {
         await api({type:'suggest',questionId:target,question:fields.question?.value,answers:labels.map(label=>({label}))});
         if (!entry.isConnected || !dialog.open) return;
-        modal('Thanks, Pelican!',`<div class="welcome-player"><img src="/pelican.png" alt="">Thanks for helping us improve Loomilion. Suggestions go through review before they’re added.</div>
+        modal('Thanks, Pelican!',`<div class="welcome-player"><img src="/pelican.png" alt="">Thanks for helping us improve Loomillion. Suggestions go through review before they’re added.</div>
           <button class="big gold" data-action="close">Done</button>
           <button class="switch-account set-link" id="another">Send another suggestion</button>`);
         find('#another').onclick=()=>form(list,target,custom);

@@ -1,4 +1,4 @@
-# Loomilion on Render
+# Loomillion on Render
 
 Render publishes `site/` directly. Both the Render interface and the original ChatGPT Site send game requests to the same API. Players can create a username and password, play Daily and see scores on either site. Unlimited and archived games work without an account.
 
