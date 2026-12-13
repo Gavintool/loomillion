@@ -129,7 +129,7 @@ export function makeRiver(canvas, chime) {
     const tick = Math.floor(level*progress);
     if (tick>lastCue && level) {
       lastCue=tick;
-      if (!reduced) chime([395*2**(tick/5)]);
+      chime([395*2**(tick/5)]);
     }
     if (level) {
       for(let i=0;i<55;i++){

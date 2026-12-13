@@ -1,3 +1,4 @@
+import {gameAudio} from './audio.js';
 import {feedback,escapeText} from './feedback.js';
 import {dayKey, newRound, step, total, QUESTION_TIME} from '../lib/game.js';
 import {makeRiver} from './river.js';
@@ -72,6 +73,7 @@ const icons = {
   player:'M6 0h4v1h1v1h1v4h-1v1h-1v1H6V7H5V6H4V2h1V1h1z M4 9h8v1h2v2h1v4H1v-4h1v-2h2z',
   help: 'M4 0h8v2h2v2h2v8h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2z M5 3v1H4v2h2V5h4v2H8v1H7v2h2V9h2V8h1V4h-1V3z M7 11v2h2v-2z',
   stats: 'M1 7h3v8H1z M6 2h3v13H6z M11 5h3v10h-3z',
+  music: 'M5 3h3V2h4V1h3v10h-1v1h-3v-1h-1V9h1V8h2V5h-3v1H7v8H6v1H2v-1H1v-3h1v-1h3z',
   sound: 'M0 6h3V5h1V4h1V3h1V2h2v12H6v-1H5v-1H4v-1H3v-1H0z M9 5h2v1h1v4h-1v1H9V9h1V7H9z M12 2h2v2h1v2h1v4h-1v2h-1v2h-2v-3h1V9h1V7h-1V5h-1z',
   mute: 'M0 6h3V5h1V4h1V3h1V2h2v12H6v-1H5v-1H4v-1H3v-1H0z M10 5h2v1h2V5h2v2h-2v2h2v2h-2v-1h-2v1h-2V9h2V7h-2z',
   play: 'M2 1h3v1h2v1h2v1h2v1h2v1h2v4h-2v1h-2v1H9v1H7v1H5v1H2z',
@@ -102,25 +104,8 @@ function save(key, value) {
   catch { memory.set(key, value); }
 }
 
-let sound = read('sound') !== false;
-let audio;
-function chime(notes) {
-  if (!sound || !window.AudioContext) return;
-  audio ??= new AudioContext();
-  if (audio.state === 'suspended') audio.resume();
-  notes.forEach((hz, i) => {
-    const start = audio.currentTime + i * .09;
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.type = 'triangle';
-    oscillator.frequency.value = hz;
-    oscillator.connect(gain).connect(audio.destination);
-    gain.gain.setValueAtTime(.1, start);
-    gain.gain.exponentialRampToValueAtTime(.001, start + .24);
-    oscillator.start(start);
-    oscillator.stop(start + .25);
-  });
-}
+const audio=gameAudio(read,save);
+const {chime}=audio;
 
 let river;
 let round;
@@ -129,7 +114,8 @@ let homeDay;
 function toolbar() {
   $('#left').innerHTML = round ? tool('home', 'home', 'Home') : tool('help', 'help', 'How to play', true);
   $('#tools').innerHTML = (round ? '' : tool('board','trophy','Daily leaderboard') + tool('stats', 'stats', 'Statistics') + tool('account','player',profile.nickname ? 'My account' : 'Sign in',true))
-    + tool('sound', sound ? 'sound' : 'mute', sound ? 'Mute sound' : 'Enable sound');
+    + tool('music','music',audio.playingMusic ? 'Pause music' : 'Play music')
+    + tool('sound',audio.enabled ? 'sound' : 'mute',audio.enabled ? 'Mute all sound' : 'Enable sound');
 }
 
 function home() {
@@ -781,7 +767,7 @@ document.addEventListener('click', e => {
   if (!button || pending) return;
   const action = button.dataset.action;
   if (profile.nameRequired && action!=='logout') return nameEditor(true,action==='daily');
-  if (action !== 'sound' && action !== 'skip') chime([520]);
+  if (!['sound','music','skip'].includes(action)) chime([520]);
   switch (action) {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
     case 'contribute': community.homeForm(); break;
@@ -802,12 +788,8 @@ document.addEventListener('click', e => {
     case 'resetDaily': resetDaily(); break;
     case 'stats': refresh().then(stats).catch(failure); break;
     case 'share': share(); break;
-    case 'sound':
-      sound = !sound;
-      save('sound', sound);
-      toolbar();
-      chime([650,810]);
-      break;
+    case 'sound': audio.toggleSound(); toolbar(); break;
+    case 'music': audio.toggleMusic(); toolbar(); break;
     case 'home':
       if (round.phase === 'complete') {home(); refresh().catch(failure);}
       else modal('Leave round?', `<p>${round.mode === 'daily' ? 'Your daily progress is saved. The timer keeps running on an open question.' : 'You’ll lose this practice round.'}</p>

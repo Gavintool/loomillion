@@ -493,3 +493,14 @@ dialog:has(#auth) {padding-block:20px 25px;max-height:94svh}
   .home-links svg {display:none}
 }
 .bug-tabs ~ .set-picker:not(:has(button)) {display:none}
+.tool[data-action=music] {position:relative}
+.tool[data-action=music][aria-label="Play music"]::after {
+  content:"";position:absolute;width:63%;height:3px;background:currentColor;
+  transform:rotate(-45deg);box-shadow:0 -2px var(--base);border-radius:1px
+}
+@media(max-width:370px) {
+  :is(.on-river,.finished) header {padding-inline:9px}
+  :is(.on-river,.finished) header .tool {min-width:40px;height:42px}
+  .squares i {width:18px}
+  .hud {font-size:15px}
+}
