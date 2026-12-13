@@ -9,20 +9,31 @@ let pending = false;
 const serverTime = () => Date.now() + offset;
 
 const gameHost = document.querySelector('meta[name="game-host"]')?.content || '';
+// Keep a fallback session in memory only if the browser blocks cookies.
+let tabSession = '';
+let ownerInvite = location.hash.match(/^#owner=([a-f0-9]{64})$/)?.[1];
+if (ownerInvite) history.replaceState(null,'',location.pathname);
+
 async function api(action, view = '') {
-  if (gameHost && action) throw Error('Open the daily game to sign in.');
-  const response = await fetch(gameHost + '/api/game?view=' + view + (gameHost ? '&guest=1' : ''), action ? {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)
-  } : {cache:'no-store',credentials:gameHost ? 'omit' : 'same-origin'});
+  const headers = {};
+  if (tabSession) headers['X-Game-Session'] = tabSession;
+  if (action) headers['Content-Type'] = 'application/json';
+  const response = await fetch(gameHost + '/api/game?view=' + view, {
+    headers,credentials:'include',cache:'no-store',
+    ...(action ? {method:'POST',body:JSON.stringify(action)} : {})
+  });
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Connection lost. Reload the page to reconnect.');
   const data = await response.json();
-  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,needsNickname:data.needsNickname});
+  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired});
   return data;
 }
 
 function failure(error) {
-  if (error.needsNickname) {
-    refresh().then(()=>account(true)).catch(failure);
+  if (error.loginRequired) {
+    tabSession = '';
+    profile = {};
+    home();
+    account(true);
     return;
   }
   if (error.newSet) {
@@ -106,7 +117,7 @@ let timer;
 let homeDay;
 function toolbar() {
   $('#left').innerHTML = round ? tool('home', 'home', 'Home') : tool('help', 'help', 'How to play', true);
-  $('#tools').innerHTML = (round ? '' : tool('board','trophy','Daily leaderboard') + (gameHost ? '' : tool('stats', 'stats', 'Statistics')) + tool('account','player',profile.signOut ? 'My account' : 'Sign in',true))
+  $('#tools').innerHTML = (round ? '' : tool('board','trophy','Daily leaderboard') + tool('stats', 'stats', 'Statistics') + tool('account','player',profile.nickname ? 'My account' : 'Sign in',true))
     + tool('sound', sound ? 'sound' : 'mute', sound ? 'Mute sound' : 'Enable sound');
 }
 
@@ -149,7 +160,7 @@ function instructions() {
       <li>Your pelican swims farther for rarer answers. After five questions, scroll below your total to review answers and sources.</li>
     </ol>
     <p>New rounds start with four questions about everyday Loomis life. The fifth digs into school trivia. Try a campus nickname or an abbreviation.</p>
-    <p>Everyone plays the same daily questions. A new set starts at midnight in Windsor or when the host replaces the questions. Daily scores appear under your nickname. Unlimited draws from the other questions.</p>
+    <p>Everyone plays the same daily questions. A new set starts at midnight in Windsor or when the host replaces the questions. Daily scores appear under your username. Unlimited draws from the other questions.</p>
     <p class="fine">Rarity is an estimate. For names, tiers follow the source order. Faculty answers accept last names. We accept common variations, but some open-ended questions may have other valid answers. This fan game is unofficial.</p>
     <button class="big gold" data-action="close">Got it</button>`);
 }
@@ -204,29 +215,92 @@ function dailyTitle() {
   return !profile.phase ? 'Play Daily' : profile.phase === 'complete' ? 'Daily Results' : 'Resume Daily';
 }
 
-function account(playAfter = false) {
-  if (gameHost) {
-    window.location.assign(gameHost + '/?daily=1');
-    return;
-  }
-  if (!profile.signOut) {
-    modal('Sign in', `<p>Sign in with ChatGPT to play the daily round, save progress and join the leaderboard under a nickname.</p>
-      <a class="big gold" href="${profile.signIn || '/signin-with-chatgpt?return_to=%2F'}" target="_top">Sign in with ChatGPT</a>
-      <p class="fine">Have a ChatGPT account with your @loomis.org email? You can use it here.</p>
-      <button class="big" data-action="practice">Play Unlimited</button>`);
-    return;
-  }
-  const setup = profile.needsNickname;
-  modal(setup ? 'Pick a nickname' : 'My account', `
-    ${setup ? '<div class="welcome-player"><img src="/pelican.png" alt="">Finish your Loomilion profile to play Daily. Your past scores stay with you.</div>' : '<p>Signed in with ChatGPT</p>'}
-    <form id="nickname">
-      <label for="name">Leaderboard nickname</label>
-      <input id="name" value="${profile.nickname || ''}" placeholder="RiverRunner" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocomplete="off" required>
-      <p class="fine">Your nickname and daily scores are public. Leave out your real name. Use 3–18 letters, numbers or underscores, starting with a letter.</p>
-      <p role="status" id="saved"></p>
-      <button class="big gold">${setup ? (playAfter ? 'Save & play' : 'Create profile') : 'Save nickname'}</button>
+function authForm(signup,playAfter) {
+  const owner = signup && !!ownerInvite;
+  const submitLabel = signup ? 'Create account' : 'Sign in';
+  modal(owner ? 'Owner setup' : submitLabel, `
+    <div class="welcome-player"><img src="/pelican.png" alt="">
+      ${owner ? 'Choose your private admin login. Your username will appear on the leaderboard.' :
+        signup ? 'Your username appears on the leaderboard. Pick a nickname and use a new password.' :
+        'First time here since the reset? Create a new account to play Daily.'}
+    </div>
+    <form id="auth" method="post">
+      <label for="username">Username</label>
+      <input id="username" name="username" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
+      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter.</p>' : ''}
+      <label for="password">Password</label>
+      <div class="password-field">
+        <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="${signup ? 'new-password':'current-password'}" placeholder="${signup ? '12+ characters' : 'Your password'}" required>
+        <button type="button" class="set-link" id="show-password">Show</button>
+      </div>
+      ${signup ? '<p class="fine">Save your password. There’s no email recovery.</p>' : ''}
+      <p role="alert" id="saved"></p>
+      <button class="big gold" type="submit">${submitLabel}${playAfter ? ' & play' : ''}</button>
     </form>
-    ${profile.admin && !setup ? `<section class="admin" aria-labelledby="admin-title">
+    ${owner ? '' : `<button class="switch-account set-link" id="switch-account">${signup ? 'Already registered? Sign in' : 'Create a new account'}</button>`}`);
+  const form = $('#auth');
+  const feedback = $('#saved');
+  const password = $('#password');
+  const submit = form.querySelector('[type=submit]');
+  $('#show-password').onclick = event => {
+    password.type = password.type==='password' ? 'text' : 'password';
+    event.currentTarget.textContent = password.type==='password' ? 'Show' : 'Hide';
+  };
+  if (!owner) $('#switch-account').onclick = () => {
+    if (!pending) authForm(!signup,playAfter);
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (pending) return;
+    const username=$('#username').value.trim();
+    pending=true;
+    submit.disabled=true;
+    submit.textContent=signup ? 'Creating…' : 'Signing in…';
+    feedback.textContent='';
+    try {
+      const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
+      if (!form.isConnected || !dialog.open) return;
+      const result = await api({type:signup?'signup':'login',username,password:password.value,
+        tabOnly:!enabled,...(owner ? {invite:ownerInvite} : {})});
+      password.value='';
+      tabSession = result.token || '';
+      ownerInvite = undefined;
+      await refresh();
+      if (!profile.nickname) throw Error('Could not open your session. Sign in again.');
+      if (!form.isConnected || !dialog.open) return;
+      dialog.close();
+      if (owner) account();
+    } catch(error) {
+      feedback.textContent=error.message;
+      return;
+    } finally {
+      pending=false;
+      submit.disabled=false;
+      submit.textContent=submitLabel + (playAfter ? ' & play' : '');
+    }
+    if (playAfter) start('daily');
+  };
+}
+
+async function signOut() {
+  pending=true;
+  try {
+    await api({type:'logout'});
+    tabSession='';
+    profile={};
+    dialog.close();
+    home();
+    await refresh();
+  } catch(error) { failure(error); }
+  finally { pending=false; }
+}
+
+function account(playAfter = false) {
+  if (!profile.nickname) return authForm(!!ownerInvite,playAfter);
+  modal('My account', `
+    <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${profile.nickname}</strong></div></div>
+    ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
+    ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
       <h3 id="admin-title">Admin settings</h3>
       <div class="admin-set">
         <strong>Everyone</strong>
@@ -237,25 +311,7 @@ function account(playAfter = false) {
       <p class="fine">${profile.phase ? 'Remove your score and progress for today’s game to replay the same questions.' : 'You haven’t started today’s game.'}</p>
       <button class="big" data-action="confirmReset" ${profile.phase ? '' : 'disabled'}>Reset my daily round</button>
     </section>` : ''}
-    <a class="signout" target="_top" href="${profile.signOut}">Sign out</a>`);
-  $('#nickname').onsubmit = async event => {
-    event.preventDefault();
-    if (pending) return;
-    pending = true;
-    const feedback = $('#saved');
-    try {
-      const result = await api({type:'nickname',name:$('#name').value.trim()});
-      profile.nickname = result.nickname;
-      profile.needsNickname = false;
-      if (!setup) feedback.textContent = 'Nickname saved!';
-      else if (dialog.open && feedback.isConnected) {
-        dialog.close();
-        if (!round) home();
-      } else return;
-    } catch(error) { feedback.textContent = error.message; return; }
-    finally { pending = false; }
-    if (setup && playAfter) start('daily');
-  };
+    <button class="big" data-action="logout">Sign out</button>`);
 }
 
 async function openAccount() {
@@ -349,7 +405,6 @@ async function start(mode,day,set) {
   pending = true;
   try {
     if (mode === 'daily') {
-      if (gameHost) return account();
       if (!profile.nickname) {
         await refresh();
         if (!profile.nickname) return account(true);
@@ -617,6 +672,7 @@ document.addEventListener('click', e => {
     case 'confirmReplace': confirmReplace(); break;
     case 'replaceDaily': replaceDaily(); break;
     case 'account': openAccount(); break;
+    case 'logout': signOut(); break;
     case 'confirmReset': confirmReset(); break;
     case 'resetDaily': resetDaily(); break;
     case 'stats': refresh().then(stats).catch(failure); break;
@@ -669,11 +725,11 @@ window.visualViewport?.addEventListener('scroll',fitKeyboard);
 fitKeyboard();
 home();
 refresh().then(()=>{
-  if (round || dialog.open || gameHost) return;
-  if (profile.needsNickname) account();
+  if (round || dialog.open) return;
+  if (ownerInvite) authForm(true,false);
   else if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
-    if (!profile.signOut) account();
+    if (!profile.nickname) account(true);
     else modal('Daily challenge', `<p>${setLabel(profile)} · Five questions about Loomis</p>
       <button class="big gold" data-action="daily">${dailyTitle()}</button>`);
   }

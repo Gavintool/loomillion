@@ -1,5 +1,5 @@
 # Loomilion on Render
 
-The static site serves the game from `site/`. No dependencies or build step are needed. Preview locally with `python3 -m http.server 8080 --directory site --bind 127.0.0.1`.
+Render publishes `site/` directly. Both the Render interface and the original ChatGPT Site send game requests to the same API. Players can create a username and password, play Daily and see scores on either site. Unlimited and archived games work without an account.
 
-The game host declared in index.html provides anonymous, read-only gameplay data. The Daily and sign-in buttons navigate to the original ChatGPT Site for authenticated sessions, so scores, owner controls and daily resets use one database. This repository has no credentials or player data.
+The API allows authenticated browser requests from the production Render origin and its own origin. For local development, serve this UI with the local game API at the same origin and remove the game-host meta tag in the local copy. Never commit player data or credentials.

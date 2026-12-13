@@ -160,10 +160,18 @@ dialog>.big {margin-top:22px}
 .tool[data-action=account] {padding-inline:13px}
 .tool[data-action=account] svg {width:19px}
 dialog a.big {text-decoration:none}
-#nickname {margin-top:20px}
-#nickname label {display:block;margin-bottom:6px}
-#nickname button {margin-top:16px}
-.signout {display:block;text-align:center;margin-top:18px}
+#auth {margin-top:20px}
+#auth label {display:block;margin-bottom:6px}
+#auth .big {margin-top:18px}
+#auth label {margin-top:15px;font-weight:900}
+#auth .fine {margin-top:6px}
+#auth .big:disabled {opacity:.65}
+.password-field {position:relative}
+.password-field input {padding-right:73px}
+.password-field .set-link {position:absolute;right:10px;top:50%;transform:translateY(-50%);padding:8px}
+.switch-account {display:block;margin:16px auto 0}
+.welcome-player strong {overflow-wrap:anywhere}
+
 .board-date {color:var(--red);font-size:16px;margin:16px 0;font-weight:900}
 .board {max-height:46svh;overflow:auto}
 .rank b:first-child {width:40px}
