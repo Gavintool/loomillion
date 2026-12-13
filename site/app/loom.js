@@ -10,7 +10,6 @@ let offset = 0;
 let pending = false;
 const serverTime = () => Date.now() + offset;
 
-const gameHost = document.querySelector('meta[name="game-host"]')?.content || '';
 // Keep a fallback session in memory only if the browser blocks cookies.
 let tabSession = '';
 if (location.hash.startsWith('#owner=')) history.replaceState(null,'',location.pathname);
@@ -19,8 +18,8 @@ async function api(action, view = '') {
   const headers = {};
   if (tabSession) headers['X-Game-Session'] = tabSession;
   if (action) headers['Content-Type'] = 'application/json';
-  const response = await fetch(gameHost + '/api/game?view=' + view, {
-    headers,credentials:'include',cache:'no-store',
+  const response = await fetch('/api/game?view=' + view, {
+    headers,mode:'same-origin',redirect:'error',cache:'no-store',
     ...(action ? {method:'POST',body:JSON.stringify(action)} : {})
   });
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Connection lost. Reload the page to reconnect.');
@@ -260,6 +259,7 @@ function nameEditor(playAfter) {
       realName.value=result.realName;
       $('#signed-in-user').textContent=result.username;
       form.dispatchEvent(new Event('input'));
+      $('#heading').textContent='My account';
       $('#name-required')?.remove();
       if (result.usernameStatus!=='hidden') $('#hidden-username')?.remove();
       feedback.className='fine';
@@ -367,10 +367,12 @@ function needsName() {
 
 function account(playAfter = false) {
   if (!profile.nickname) return authForm(false,playAfter);
-  modal('My account', `
+  const promptName=needsName();
+  const title=profile.nameStatus==='invalid'?'Correct your real name':'Enter your real name';
+  modal(promptName?title:'My account', `
     <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong id="signed-in-user">${escapeText(profile.nickname)}</strong></div></div>
     ${profile.boardName && profile.usernameStatus==='hidden' ? `<p class="fine" id="hidden-username">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. Your username is hidden. Contact the game owner if this seems wrong.</p>` : ''}
-    ${needsName()?'<p class="fine" id="name-required">Enter your real name to play Daily.</p>':''}
+    ${promptName?'<p class="fine" id="name-required">Daily requires a public real name.</p>':''}
     <form id="profile-name"></form>
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
@@ -389,6 +391,7 @@ function account(playAfter = false) {
     </section>` : ''}
     <button class="big" data-action="logout">Sign out</button>`);
   nameEditor(playAfter);
+  if (promptName) $('#real-name').focus();
 }
 
 async function reviewUsernames() {

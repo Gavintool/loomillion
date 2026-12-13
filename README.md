@@ -1,5 +1,5 @@
 # Loomillion on Render
 
-Render publishes `site/` directly. Both the Render interface and the original ChatGPT Site send game requests to the same API. Players can create a username and password, play Daily and see scores on either site. Unlimited and archived games work without an account.
+Render publishes `site/` at https://loomillion.onrender.com/. The browser calls `/api/game` on the same origin. Keep the Render rewrite for that exact path in place so Render forwards game requests and session cookies to the backend.
 
-The API allows authenticated browser requests from the production Render origin and its own origin. For local development, serve this UI with the local game API at the same origin and remove the game-host meta tag in the local copy. Never commit player data or credentials.
+For local development, serve the UI and game API on the same origin. Keep credentials, player records and the question bank out of this repository.
