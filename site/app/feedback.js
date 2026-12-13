@@ -91,7 +91,7 @@ export function feedback({modal,api,dialog}) {
     modal('Suggestions',`
       <p class="fine">${total} awaiting your review · ${removed} removed by Luna</p>
       ${items.length ? '<p class="fine">Tap a suggestion to edit it and assign points. Only you can publish.</p>' : '<p>You’re all caught up.</p>'}
-      <div class="queue">${items.map((row,i)=>`<button data-review="${i}"><small>${row.questionId?'Answer':row.duplicate?'Duplicate question':'New question'} · ${row.state==='pending'?'Awaiting Luna':row.duplicate && row.state==='duplicate'?'Luna confirmed':'Ready for review'}</small>
+      <div class="queue">${items.map((row,i)=>`<button data-review="${i}"><small>${row.source?'Terra · ':''}${row.questionId?'Answer':row.duplicate?'Duplicate question':'New question'} · ${row.state==='pending'?'Awaiting Luna':row.duplicate && row.state==='duplicate'?'Luna confirmed':'Ready for review'}</small>
         <strong>${escapeText(row.question)}</strong><span>${escapeText(row.answers.map(a=>a.label).join(' · '))}</span></button>`).join('')}</div>
       ${total>items.length?'<p class="fine">Showing the oldest 40. More will appear as you review.</p>':''}
       <button class="big" data-action="account">My account</button>`);
@@ -104,13 +104,14 @@ export function feedback({modal,api,dialog}) {
     const custom=!row.questionId && !merge;
     const answers=merge?row.missing:row.answers;
     modal('Review suggestion',`
+      ${row.source?`<p class="fine">Found by Terra · <a href="${escapeText(row.source)}" target="_blank" rel="noopener noreferrer">Check Loomis source ↗</a></p>`:''}
       <form class="contribution">
         ${match ? `<p class="fine">${match.queued?'An earlier suggestion asks the same question':'Already in the game'} · ${escapeText(match.question)}</p>` : ''}
         ${custom ? `<label>Question<textarea name="question" rows="2" maxlength="150" required>${escapeText(row.question)}</textarea></label>
           <label>Topic<select name="slot">${topics.map(s=>`<option ${s===row.slot?'selected':''}>${s}</option>`).join('')}</select></label>`
           : `<p><b>${escapeText(row.question)}</b></p>`}
         <p>${merge ? answers.length?'Only missing answers are shown.':'All suggested answers are already accepted.' : 'Answer and rarity'}</p>
-        ${answers.map(a=>`<div class="review-choice"><input aria-label="Answer" value="${escapeText(a.label)}" maxlength="90" ${custom||merge?'':'required'}>
+        ${answers.map(a=>`<div class="review-choice"><input aria-label="Answer" value="${escapeText(a.label)}" maxlength="90" ${custom||merge||row.source?'':'required'}>
           <select aria-label="Rarity">${tiers.slice(1).map((name,i)=>`<option value="${scores[i+1]}" ${scores[i+1]===a.points?'selected':''}>${scores[i+1]} · ${name}</option>`).join('')}</select></div>`).join('')}
         ${custom ? '<p class="fine">Clear an answer to omit it. Keep at least three.</p>' : ''}
         <p class="feedback-error" role="alert"></p>
