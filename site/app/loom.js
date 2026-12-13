@@ -25,17 +25,11 @@ async function api(action, view = '') {
   });
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Connection lost. Reload the page to reconnect.');
   const data = await response.json();
-  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired,nameRequired:data.nameRequired});
+  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired});
   return data;
 }
 
 function failure(error) {
-  if (error.nameRequired) {
-    profile.nameRequired=true;
-    home();
-    nameEditor(true,true);
-    return;
-  }
   if (error.loginRequired) {
     tabSession = '';
     profile = {};
@@ -62,9 +56,6 @@ function failure(error) {
 const $ = (selector) => document.querySelector(selector);
 const main = $('main');
 const dialog = $('dialog');
-dialog.addEventListener('cancel',event=>{
-  if (dialog.querySelector('#profile-name[data-required]')) event.preventDefault();
-});
 const community=feedback({modal,api,dialog});
 const icons = {
   bug:'M4 0h2v2h4V0h2v2h-1v2h2v2h2V4h1v4h-3v1h3v2h-3v1h2v3h-2v-1h-2v1H5v-1H3v1H1v-3h2v-1H0V9h3V8H0V4h1v2h2V4h2V2H4z M5 6v1h6V6z M7 9v4h2V9z',
@@ -210,7 +201,7 @@ async function board(dayFilter, setFilter) {
     <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
     ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${escapeText(row.nickname)}${row.realName ? ` <small>[${escapeText(row.realName)}]</small>` : ''}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
       : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
-    <p class="fine">Names in brackets are public. Older accounts may show only a username until their next sign-in.</p>
+    <p class="fine">Nicknames in brackets are optional. Ties share a rank.</p>
     <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
     <button class="big gold" data-action="${round ? 'close' : 'daily'}">${round ? 'Back to results' : active && current ? dailyTitle() : 'Open current daily'}</button>`);
 }
@@ -220,48 +211,39 @@ function dailyTitle() {
 }
 
 function nameField(value='') {
-  return `<label for="real-name">Real name <small>Required · Public</small></label>
-    <input id="real-name" name="realName" required maxlength="80" autocomplete="name" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="Your name">
-    <p class="fine" id="name-visibility">Anyone can see this name beside your username on current and past leaderboards. Luna checks names.</p>`;
+  return `<label for="nickname">Nickname <small>Optional · Public</small></label>
+    <input id="nickname" name="nickname" maxlength="80" autocomplete="nickname" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="e.g. River Duck">
+    <p class="fine" id="name-visibility">After review, your nickname appears beside your username on public leaderboards. Leave it blank to use just your username.</p>`;
 }
 
-function nameEditor(setup,playAfter=false) {
-  if (setup) modal(profile.correction?'Update your real name':'Add your real name',`
-    <p>${profile.correction?'Your scores are saved but hidden. Enter your real name to restore them. If this was a mistake, contact the game owner.':'Enter your real name to continue playing with this account.'}</p>
-    <form id="profile-name"></form>`);
+function nameEditor() {
   const form=$('#profile-name');
-  form.innerHTML=nameField(setup?'':profile.realName)+`
-    <p role="status" class="feedback-error"></p>
-    <button class="big ${setup?'gold':''}" type="submit">Save name</button>
-    ${setup?'<button class="switch-account set-link" type="button" data-action="logout">Sign out</button>':''}`;
-  if (setup) {
-    form.dataset.required='true';
-    dialog.querySelector('[data-action=close]').remove();
-    form.querySelector('#real-name').focus();
-  }
+  form.innerHTML=nameField(profile.realName)+`
+    <p role="status" class="fine"></p>
+    <button class="big" type="submit">Save nickname</button>`;
+  const feedback=form.querySelector('[role=status]');
+  if (profile.nameStatus==='invalid') {
+    feedback.className='feedback-error';
+    feedback.textContent='This nickname was flagged. Change it or clear the field and save to restore your scores.';
+  } else if (profile.nameStatus==='pending') feedback.textContent='Your nickname is awaiting review.';
   form.onsubmit=async event=>{
     event.preventDefault();
     if (pending) return;
     pending=true;
-    const feedback=form.querySelector('[role=status]');
+    const input=form.querySelector('#nickname');
+    const button=form.querySelector('button');
+    button.disabled=input.disabled=true;
     try {
-      const realName=form.querySelector('#real-name').value;
-      const result=await api({type:'saveName',realName,showName:true});
-      profile.nameRequired=false;
-      profile.correction=false;
+      const result=await api({type:'saveName',realName:input.value,showName:true});
       profile.realName=result.realName;
-      if (!form.isConnected || !dialog.open) return;
-      if (!setup) {
-        feedback.textContent='Your leaderboard name has been updated.';
-        return;
-      }
-      await refresh();
-      if (!form.isConnected || !dialog.open) return;
-      dialog.close();
-      if (profile.admin && !playAfter) account();
-    } catch(e) {feedback.textContent=e.message;return;}
-    finally {pending=false;}
-    if (playAfter) start('daily');
+      profile.nameStatus=result.nameStatus;
+      input.value=result.realName || '';
+      feedback.className='fine';
+      feedback.textContent=!result.realName?'Nickname cleared.':result.nameStatus==='pending'?'Nickname saved. Luna will check it before it appears.':'Nickname saved.';
+    } catch(e) {
+      feedback.className='feedback-error';
+      feedback.textContent=e.message;
+    } finally {pending=button.disabled=input.disabled=false;}
   };
 }
 
@@ -270,7 +252,7 @@ function authForm(signup,playAfter) {
   const submitLabel = signup ? 'Create account' : 'Sign in';
   modal(submitLabel, `
     <div class="welcome-player"><img src="/pelican.png" alt="">
-      ${signup ? 'One account per player. Use your real name for the leaderboard.' :
+      ${signup ? 'One account per player. A username and password are all you need.' :
         'Sign in to play Daily and save your scores.'}
     </div>
     <form id="auth" method="post">
@@ -313,7 +295,7 @@ function authForm(signup,playAfter) {
       const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
       if (!form.isConnected || !dialog.open) return;
       const result = await api({type:signup?'signup':'login',username,password:password.value,
-        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:true} : {})});
+        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#nickname').value,showName:true} : {})});
       save('remember',keep);
       save('username',keep?username:'');
       if (keep && window.PasswordCredential && navigator.credentials?.store) {
@@ -328,7 +310,6 @@ function authForm(signup,playAfter) {
       if (!profile.nickname) throw Error('Could not open your session. Sign in again.');
       if (!form.isConnected || !dialog.open) return;
       dialog.close();
-      if (profile.nameRequired) return nameEditor(true,playAfter);
     } catch(error) {
       feedback.textContent=error.message;
       return;
@@ -356,7 +337,6 @@ async function signOut() {
 
 function account(playAfter = false) {
   if (!profile.nickname) return authForm(false,playAfter);
-  if (profile.nameRequired) return nameEditor(true,playAfter);
   modal('My account', `
     <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${escapeText(profile.nickname)}</strong></div></div>
     ${profile.boardName && profile.usernameStatus!=='approved' ? `<p class="fine">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. ${profile.usernameStatus==='hidden'?'Your username is hidden. Contact the game owner if this seems wrong.':'Your username is awaiting review.'}</p>` : ''}
@@ -377,7 +357,7 @@ function account(playAfter = false) {
       <button class="big" data-action="confirmReset" ${profile.phase ? '' : 'disabled'}>Reset my daily round</button>
     </section>` : ''}
     <button class="big" data-action="logout">Sign out</button>`);
-  nameEditor(false);
+  nameEditor();
 }
 
 async function reviewUsernames() {
@@ -385,7 +365,7 @@ async function reviewUsernames() {
   const {items}=await api(null,'usernames');
   if (!dialog.open) return;
   modal('Review usernames', `
-    <p class="fine">Hide replaces a username with a Pelican alias. Restore brings back scores hidden by a real-name check.</p>
+    <p class="fine">Hide replaces a username with a Pelican alias. Restore brings back scores hidden by a nickname flag.</p>
     <div class="contribution"><label for="find-username">Search usernames</label>
       <input id="find-username" type="search" autocomplete="off" placeholder="All players"></div>
     <p class="fine" id="username-result" role="status"></p>
@@ -399,7 +379,7 @@ async function reviewUsernames() {
     list.innerHTML=matches.map(({username,status,needsCorrection})=>`
       <div class="row username-row">
         <div><strong>${escapeText(username)}</strong><div class="fine">${labels[status]}</div>
-          ${needsCorrection?`<div class="fine">Real name flagged · Scores hidden</div>
+          ${needsCorrection?`<div class="fine">Nickname flagged · Scores hidden</div>
             <button class="set-link" data-restore="${escapeText(username)}">Restore scores</button>`:''}
         </div>
         <div>${['approved','hidden'].filter(value=>value!==status).map(value=>
@@ -527,7 +507,6 @@ async function start(mode,day,set) {
         await refresh();
         if (!profile.nickname) return account(true);
       }
-      if (profile.nameRequired) return nameEditor(true,true);
       accept(await api({type:'start'}));
     } else if (mode === 'replay') {
       const data = await api(null,'replay&day='+encodeURIComponent(day)+'&set='+Number(set));
@@ -766,7 +745,6 @@ document.addEventListener('click', e => {
   const button = e.target.closest('button[data-action]');
   if (!button || pending) return;
   const action = button.dataset.action;
-  if (profile.nameRequired && action!=='logout') return nameEditor(true,action==='daily');
   if (!['sound','music','skip'].includes(action)) chime([520]);
   switch (action) {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
@@ -813,7 +791,6 @@ async function checkDay(force = false) {
   try {
     const previousDay = homeDay;
     await refresh();
-    if (profile.nameRequired && !dialog.open) nameEditor(true);
     if (dialog.open && $('.archive-list') && previousDay !== homeDay) await archive();
   } catch(error) {
     if (!dialog.open) failure(error);
@@ -834,8 +811,7 @@ fitKeyboard();
 home();
 refresh().then(()=>{
   if (round || dialog.open) return;
-  if (profile.nickname && profile.nameRequired) nameEditor(true);
-  else if (new URLSearchParams(location.search).has('daily')) {
+  if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
     if (!profile.nickname) account(true);
     else modal('Daily challenge', `<p>${setLabel(profile)} · Five questions about Loomis</p>
