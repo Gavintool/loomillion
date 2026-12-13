@@ -25,11 +25,12 @@ async function api(action, view = '') {
   });
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Connection lost. Reload the page to reconnect.');
   const data = await response.json();
-  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired});
+  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,loginRequired:data.loginRequired,nameRequired:data.nameRequired});
   return data;
 }
 
 function failure(error) {
+  if (error.nameRequired) return refresh().then(()=>account(true)).catch(failure);
   if (error.loginRequired) {
     tabSession = '';
     profile = {};
@@ -201,7 +202,7 @@ async function board(dayFilter, setFilter) {
     <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
     ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${escapeText(row.nickname)}${row.realName ? ` <small>[${escapeText(row.realName)}]</small>` : ''}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
       : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
-    <p class="fine">Nicknames in brackets are optional. Ties share a rank.</p>
+    <p class="fine">Public names appear in brackets. Ties share a rank.</p>
     <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
     <button class="big gold" data-action="${round ? 'close' : 'daily'}">${round ? 'Back to results' : active && current ? dailyTitle() : 'Open current daily'}</button>`);
 }
@@ -211,21 +212,21 @@ function dailyTitle() {
 }
 
 function nameField(value='') {
-  return `<label for="nickname">Nickname <small>Optional · Public</small></label>
-    <input id="nickname" name="nickname" maxlength="80" autocomplete="nickname" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="e.g. River Duck">
-    <p class="fine" id="name-visibility">After review, your nickname appears beside your username on public leaderboards. Leave it blank to use just your username.</p>`;
+  return `<label for="nickname">Real name or nickname <small>Required · Public</small></label>
+    <input id="nickname" name="nickname" required maxlength="80" autocomplete="nickname" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="e.g. River Duck">
+    <p class="fine" id="name-visibility">Choose a name to show beside your username on public leaderboards immediately. A nickname is fine.</p>`;
 }
 
-function nameEditor() {
+function nameEditor(playAfter) {
   const form=$('#profile-name');
   form.innerHTML=nameField(profile.realName)+`
     <p role="status" class="fine"></p>
-    <button class="big" type="submit">Save nickname</button>`;
+    <button class="big" type="submit">${playAfter?'Save name & play':'Save public name'}</button>`;
   const feedback=form.querySelector('[role=status]');
   if (profile.nameStatus==='invalid') {
     feedback.className='feedback-error';
-    feedback.textContent='This nickname was flagged. Change it or clear the field and save to restore your scores.';
-  } else if (profile.nameStatus==='pending') feedback.textContent='Your nickname is awaiting review.';
+    feedback.textContent='This name is hidden. Choose a different one and save. Your scores are still visible.';
+  }
   form.onsubmit=async event=>{
     event.preventDefault();
     if (pending) return;
@@ -239,7 +240,8 @@ function nameEditor() {
       profile.nameStatus=result.nameStatus;
       input.value=result.realName || '';
       feedback.className='fine';
-      feedback.textContent=!result.realName?'Nickname cleared.':result.nameStatus==='pending'?'Nickname saved. Luna will check it before it appears.':'Nickname saved.';
+      feedback.textContent='Public name saved.';
+      if (playAfter) queueMicrotask(()=>start('daily'));
     } catch(e) {
       feedback.className='feedback-error';
       feedback.textContent=e.message;
@@ -252,13 +254,13 @@ function authForm(signup,playAfter) {
   const submitLabel = signup ? 'Create account' : 'Sign in';
   modal(submitLabel, `
     <div class="welcome-player"><img src="/pelican.png" alt="">
-      ${signup ? 'One account per player. A username and password are all you need.' :
+      ${signup ? 'Choose a username, public name and password. Only your password is private.' :
         'Sign in to play Daily and save your scores.'}
     </div>
     <form id="auth" method="post">
       <label for="username">Username</label>
       <input id="username" name="username" value="${signup?'':escapeText(read('username')||'')}" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
-      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter. Luna checks usernames before they appear on leaderboards.</p>' : ''}
+      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter. Usernames appear immediately. Luna may hide inappropriate names.</p>' : ''}
       ${signup ? nameField() : ''}
       <label for="password">Password</label>
       <div class="password-field">
@@ -318,6 +320,7 @@ function authForm(signup,playAfter) {
       submit.disabled=false;
       submit.textContent=submitLabel + (playAfter ? ' & play' : '');
     }
+    if (needsName()) return account(playAfter);
     if (playAfter) start('daily');
   };
 }
@@ -335,11 +338,16 @@ async function signOut() {
   finally { pending=false; }
 }
 
+function needsName() {
+  return profile.nickname && (!profile.realName || profile.nameStatus==='invalid');
+}
+
 function account(playAfter = false) {
   if (!profile.nickname) return authForm(false,playAfter);
   modal('My account', `
     <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${escapeText(profile.nickname)}</strong></div></div>
-    ${profile.boardName && profile.usernameStatus!=='approved' ? `<p class="fine">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. ${profile.usernameStatus==='hidden'?'Your username is hidden. Contact the game owner if this seems wrong.':'Your username is awaiting review.'}</p>` : ''}
+    ${profile.boardName && profile.usernameStatus==='hidden' ? `<p class="fine">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. Your username is hidden. Contact the game owner if this seems wrong.</p>` : ''}
+    ${needsName()?'<p class="fine">Choose a public name to play Daily.</p>':''}
     <form id="profile-name"></form>
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
@@ -357,7 +365,7 @@ function account(playAfter = false) {
       <button class="big" data-action="confirmReset" ${profile.phase ? '' : 'disabled'}>Reset my daily round</button>
     </section>` : ''}
     <button class="big" data-action="logout">Sign out</button>`);
-  nameEditor();
+  nameEditor(playAfter);
 }
 
 async function reviewUsernames() {
@@ -365,22 +373,22 @@ async function reviewUsernames() {
   const {items}=await api(null,'usernames');
   if (!dialog.open) return;
   modal('Review usernames', `
-    <p class="fine">Hide replaces a username with a Pelican alias. Restore brings back scores hidden by a nickname flag.</p>
+    <p class="fine">Hide replaces a username with a Pelican alias. Restore shows a flagged nickname again. Scores stay visible.</p>
     <div class="contribution"><label for="find-username">Search usernames</label>
       <input id="find-username" type="search" autocomplete="off" placeholder="All players"></div>
     <p class="fine" id="username-result" role="status"></p>
     <div id="username-list"></div>
     <button class="big" data-action="account">Back to account</button>`);
   const search=$('#find-username'), list=$('#username-list'), result=$('#username-result');
-  const labels={review:'Needs your review',pending:'Waiting for Luna',hidden:'Hidden',approved:'Visible'};
+  const labels={review:'Visible · Check requested',pending:'Visible · Awaiting check',hidden:'Hidden',approved:'Visible'};
   function renderNames() {
     const query=search.value.trim().toLowerCase();
     const matches=items.filter(item=>item.username.toLowerCase().includes(query));
     list.innerHTML=matches.map(({username,status,needsCorrection})=>`
       <div class="row username-row">
         <div><strong>${escapeText(username)}</strong><div class="fine">${labels[status]}</div>
-          ${needsCorrection?`<div class="fine">Nickname flagged · Scores hidden</div>
-            <button class="set-link" data-restore="${escapeText(username)}">Restore scores</button>`:''}
+          ${needsCorrection?`<div class="fine">Nickname hidden</div>
+            <button class="set-link" data-restore="${escapeText(username)}">Restore nickname</button>`:''}
         </div>
         <div>${['approved','hidden'].filter(value=>value!==status).map(value=>
           `<button class="set-link" data-handle="${escapeText(username)}" data-status="${value}">${value==='approved'?'Show':'Hide'}</button>`).join('')}</div>
@@ -507,6 +515,7 @@ async function start(mode,day,set) {
         await refresh();
         if (!profile.nickname) return account(true);
       }
+      if (needsName()) return account(true);
       accept(await api({type:'start'}));
     } else if (mode === 'replay') {
       const data = await api(null,'replay&day='+encodeURIComponent(day)+'&set='+Number(set));
@@ -820,6 +829,7 @@ fitKeyboard();
 home();
 refresh().then(()=>{
   if (round || dialog.open) return;
+  if (needsName()) return account(new URLSearchParams(location.search).has('daily'));
   if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
     if (!profile.nickname) account(true);

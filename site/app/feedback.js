@@ -8,7 +8,7 @@ export function escapeText(value) {
 export function feedback({modal,api,dialog}) {
   const find=selector=>dialog.querySelector(selector);
   let busy=false;
-  const note='<p class="fine">Please leave out private information. AI screens for obvious trolling. The game owner reviews suggestions before they can go live.</p>';
+  const note='<p class="fine">Please leave out private information. Luna can add missing answers automatically. The game owner reviews new questions and uncertain answers.</p>';
   const topics=['life','campus','activity','class','trivia'];
 
   function invite(questions) {
