@@ -302,8 +302,6 @@ dialog a.big {text-decoration:none}
 .your-answer {display:flex;justify-content:space-between;gap:14px;font-size:20px;margin:17px 0}
 .your-answer b {white-space:nowrap}
 .review-tools {position:relative;border-top:1px solid #405279;padding-top:15px;color:#c2d6fa}
-.sources {display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:15px;font-size:15px}
-.sources a {color:#8be8ff}
 .key-row {
   display:grid;grid-template-columns:minmax(0,1fr) auto 68px;align-items:center;
   gap:4px 12px;padding:11px 12px;border-bottom:1px solid #314568;color:var(--tone);
@@ -462,3 +460,12 @@ dialog:has(#auth) {padding-block:20px 25px;max-height:94svh}
 #auth input,#profile-name input {padding-block:9px;font-size:17px}
 #auth label {margin-top:12px}
 #auth .switch-account,dialog:has(#auth) .switch-account {margin-top:10px}
+
+#auth .share-name,#profile-name .share-name {
+  display:flex;align-items:center;gap:9px;margin:8px 0 0;
+  color:#404961;font-size:14px;font-weight:800;line-height:1.25;cursor:pointer;
+}
+#auth #share-name,#profile-name #share-name {
+  width:19px;height:19px;margin:0;padding:0;flex:none;accent-color:var(--red);
+}
+.rank small {font-size:.9em;color:#4b5569;font-weight:700}

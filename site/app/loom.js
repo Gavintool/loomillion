@@ -160,7 +160,7 @@ function instructions() {
     <ol>
       <li>Type one answer per question. You have <b>30 seconds</b> and can retry until you get one right.</li>
       <li>Your first correct answer locks in. Rarer answers earn more, up to <b>100 points</b>. Skip or run out of time for zero.</li>
-      <li>Your pelican swims farther for rarer answers. After five questions, scroll below your total to review answers and sources.</li>
+      <li>Your pelican swims farther for rarer answers. After five questions, scroll below your total to review the accepted answers.</li>
     </ol>
     <p>New rounds start with four questions about everyday Loomis life. The fifth digs into school trivia. Try a campus nickname or an abbreviation.</p>
     <p>Everyone plays the same daily questions. A new set starts at midnight in Windsor or when the host replaces the questions. Daily scores appear under your username. Unlimited draws from the other questions.</p>
@@ -207,7 +207,7 @@ async function board(dayFilter, setFilter) {
   const current = profile.day === day && profile.set === set;
   modal('Daily leaderboard', `
     <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
-    ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${row.nickname}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
+    ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${escapeText(row.nickname)}${row.realName ? ` <small>[${escapeText(row.realName)}]</small>` : ''}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
       : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
     <p class="fine">One score per player per day. Ties share a rank.</p>
     <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
@@ -218,18 +218,23 @@ function dailyTitle() {
   return !profile.phase ? 'Play Daily' : profile.phase === 'complete' ? 'Daily Results' : 'Resume Daily';
 }
 
-function nameField(value='') {
+function needsNameChoice() {
+  return profile.realName===null || (profile.realName && profile.showName===null);
+}
+
+function nameField(value='',show=false) {
   return `<label for="real-name">Real name <small>Optional</small></label>
     <input id="real-name" maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
-    <p class="fine">Your leaderboard still shows only your username.</p>`;
+    <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name in brackets on public leaderboards</label>`;
 }
 
 function nameEditor(setup,playAfter=false) {
-  if (setup) modal('Add your name?',`
-    <p>Welcome back, ${profile.nickname}! Would you like to add your real name to your profile?</p>
+  const returning=!!profile.realName;
+  if (setup) modal(returning?'Share your name?':'Add your name?',`
+    <p>${returning?'Your saved name is private. You can show it beside your username on current and past leaderboards.':'Welcome back, '+profile.nickname+'! Would you like to add your name to your profile?'}</p>
     <form id="profile-name"></form>`);
   const form=$('#profile-name');
-  form.innerHTML=nameField(profile.realName)+`
+  form.innerHTML=nameField(profile.realName,profile.showName)+`
     <p role="status" class="feedback-error"></p>
     <button class="big ${setup?'gold':''}" type="submit">Save name</button>
     ${setup?'<button class="switch-account set-link" type="submit" value="skip">Skip</button>':''}`;
@@ -239,12 +244,16 @@ function nameEditor(setup,playAfter=false) {
     pending=true;
     const feedback=form.querySelector('[role=status]');
     try {
-      const realName=event.submitter?.value==='skip'?'':form.querySelector('input').value;
-      const result=await api({type:'saveName',realName});
+      const skip=event.submitter?.value==='skip';
+      const realName=skip ? (profile.realName||'') : form.querySelector('#real-name').value;
+      const showName=!skip && form.querySelector('#share-name').checked;
+      const result=await api({type:'saveName',realName,showName});
+      profile.showName=result.showName;
+      form.querySelector('#share-name').checked=result.showName;
       profile.realName=result.realName;
       if (!form.isConnected || !dialog.open) return;
       if (!setup) {
-        feedback.textContent=result.realName?'Name saved.':'Your name has been cleared.';
+        feedback.textContent=result.showName?'Your name is visible on leaderboards.':result.realName?'Name saved privately.':'Your name has been cleared.';
         return;
       }
       dialog.close();
@@ -301,7 +310,7 @@ function authForm(signup,playAfter) {
       const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
       if (!form.isConnected || !dialog.open) return;
       const result = await api({type:signup?'signup':'login',username,password:password.value,
-        tabOnly:!enabled,...(signup ? {realName:$('#real-name').value} : {}),...(owner ? {invite:ownerInvite} : {})});
+        tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:$('#share-name').checked} : {}),...(owner ? {invite:ownerInvite} : {})});
       password.value='';
       tabSession = result.token || '';
       ownerInvite = undefined;
@@ -309,7 +318,7 @@ function authForm(signup,playAfter) {
       if (!profile.nickname) throw Error('Could not open your session. Sign in again.');
       if (!form.isConnected || !dialog.open) return;
       dialog.close();
-      if (profile.realName===null) return nameEditor(true,playAfter);
+      if (needsNameChoice()) return nameEditor(true,playAfter);
       if (owner) account();
     } catch(error) {
       feedback.textContent=error.message;
@@ -598,34 +607,10 @@ function reveal(index) {
     </div>`;
 }
 
-function sourceLabel(url) {
-  const {hostname,pathname} = new URL(url);
-  if (hostname === 'lc-log.org') return 'The Log';
-  if (hostname === 'thefoundersleague.org') return 'Founders League';
-  if (hostname === 'schooldesigns.com') return 'School Designs';
-  if (pathname.endsWith('Campus-Map.pdf')) return 'Campus map';
-  if (pathname.endsWith('.pdf')) return 'School guide';
-  if (pathname.includes('/daily-bulletin/open-hours')) return 'Open hours';
-  if (pathname.includes('/daily-bulletin')) return 'Daily Bulletin';
-  if (pathname.includes('/archives/')) return 'School archives';
-  if (pathname.endsWith('/living-on-campus')) return 'Living on campus';
-  if (pathname.endsWith('/dining')) return 'Dining';
-  if (pathname.endsWith('/student-activities')) return 'Student activities';
-  if (pathname.endsWith('/katharine-brush-library')) return 'Brush Library';
-  return 'Loomis Chaffee';
-}
-
 function reviewItem(result, index) {
   const q = catalog.find(item=>item.id===result.id);
   const answers = [...q.answers].sort((a,b)=>b.points-a.points);
   const level = rarity(result);
-  const labels = q.sources.map(sourceLabel);
-  const sources = q.sources.map((source,i) => {
-    const name = labels[i];
-    const repeated = labels.filter(label=>label===name).length > 1;
-    const suffix = repeated ? ' ' + labels.slice(0,i+1).filter(label=>label===name).length : '';
-    return `<a href="${source}" target="_blank" rel="noopener">${name}${suffix}</a>`;
-  }).join('');
   return `<article class="review plate t${level}">
     <div class="eyebrow">Question ${index+1} · ${level ? tiers[level] : result.outcome==='skip' ? 'Skipped' : 'Time’s up'}</div>
     <h3>${escapeText(q.question)}</h3>
@@ -645,7 +630,6 @@ function reviewItem(result, index) {
         }).join('')}
       </details>
       <button class="missing" data-action="missing" data-id="${q.id}">+ Suggest a missing answer</button>
-      <div class="sources">${sources}</div>
     </div>
   </article>`;
 }
@@ -783,7 +767,7 @@ home();
 refresh().then(()=>{
   if (round || dialog.open) return;
   if (ownerInvite) authForm(true,false);
-  else if (profile.nickname && profile.realName===null) nameEditor(true);
+  else if (profile.nickname && needsNameChoice()) nameEditor(true);
   else if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
     if (!profile.nickname) account(true);

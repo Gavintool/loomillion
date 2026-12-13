@@ -25,32 +25,26 @@ export function feedback({modal,api,dialog}) {
     };
   }
 
-  async function homeForm() {
-    modal('Can you help?','<p role="status" id="loading-list">Loading questions…</p>');
-    const waiting=find('#loading-list');
-    try {
-      const list=await api(null,'questions');
-      if (waiting.isConnected && dialog.open) form(list,null,true);
-    } catch(e) { waiting.textContent=e.message; }
+  function homeForm() {
+    form([],null,true);
   }
 
-  function form(list,id=null,all=false,custom=false) {
+  function form(list,id=null,custom=false) {
     const selected=list.find(q=>q.id===id);
-    modal(custom?'Suggest a question':'Suggest an answer',`
-      <p>${custom?'What would be fun to ask other Pelicans?':'Know an answer we missed? Thank you for helping us fill in the gaps.'}</p>
+    modal(custom?'Suggest a new question':'Suggest an answer',`
+      <p>${custom?'What would be fun to ask other Pelicans? Include at least three possible answers.':'Know an answer we missed? Thank you for helping us fill in the gaps.'}</p>
       <form class="contribution">
         ${custom ? `
           <label>New question<input name="question" required minlength="5" maxlength="150" placeholder="Name a…"></label>
           <label>Answers <small>3–20, one per line</small><textarea name="answers" rows="4" maxlength="1800" required></textarea></label>`
-        : `${all?'<label>Find a question<input id="filter-questions" type="search" placeholder="Search by keyword"></label>':''}
-          <label>Question<select name="target" required></select></label>
+        : `<label>Question<select name="target" required></select></label>
           <p class="chosen"></p>
           <label>Missing answer<input name="answer" required maxlength="90" autocomplete="off" placeholder="One answer or nickname"></label>`}
         ${note}
         <p class="feedback-error" role="alert"></p>
         <button type="submit" class="big gold">Send suggestion</button>
       </form>
-      <button class="switch-account set-link" id="change-form">${custom?'Suggest a missing answer':'Suggest a new question instead'}</button>`);
+      ${list.length ? `<button class="switch-account set-link" id="change-form">${custom?'Suggest a missing answer':'Suggest a new question instead'}</button>` : ''}`);
     const entry=find('.contribution');
     const fields=entry.elements;
     if (!custom) {
@@ -59,19 +53,13 @@ export function feedback({modal,api,dialog}) {
         const question=list.find(q=>q.id===select.value)?.question || '';
         find('.chosen').textContent=question.length>31 ? question : '';
       };
-      function options(filter='') {
-        const matches=list.filter(q=>(q.question+' '+(q.category||'')).toLowerCase().includes(filter.toLowerCase().trim()));
-        select.replaceChildren(new Option(matches.length?'Choose a question':'No matches',''));
-        for (const q of matches) select.add(new Option(q.question,q.id));
-        if (!filter && selected) select.value=selected.id;
-        else if (matches.length===1) select.value=matches[0].id;
-        describe();
-      }
-      options();
+      select.add(new Option('Choose a question',''));
+      for (const q of list) select.add(new Option(q.question,q.id));
+      if (selected) select.value=selected.id;
       select.onchange=describe;
-      if (all) find('#filter-questions').oninput=e=>options(e.target.value);
+      describe();
     }
-    find('#change-form').onclick=()=>form(list,id,all,!custom);
+    if (list.length) find('#change-form').onclick=()=>form(list,id,!custom);
     entry.onsubmit=async event=>{
       event.preventDefault();
       if (busy) return;
@@ -86,7 +74,7 @@ export function feedback({modal,api,dialog}) {
         modal('Thanks, Pelican!',`<div class="welcome-player"><img src="/pelican.png" alt="">Thanks for helping us improve Loomilion. Suggestions go through review before they’re added.</div>
           <button class="big gold" data-action="close">Done</button>
           <button class="switch-account set-link" id="another">Send another suggestion</button>`);
-        find('#another').onclick=()=>form(list,target,all,custom);
+        find('#another').onclick=()=>form(list,target,custom);
       } catch(e) {error.textContent=e.message;}
       finally {busy=button.disabled=false;}
     };
@@ -102,7 +90,7 @@ export function feedback({modal,api,dialog}) {
     modal('Suggestions',`
       <p class="fine">${total} awaiting your review · ${removed} removed by Luna</p>
       ${items.length ? '<p class="fine">Tap a suggestion to edit it and assign points. Only you can publish.</p>' : '<p>You’re all caught up.</p>'}
-      <div class="queue">${items.map((row,i)=>`<button data-review="${i}"><small>${row.questionId?'Answer':'New question'} · ${row.state==='pending'?'Awaiting Luna':'Ready for review'}</small>
+      <div class="queue">${items.map((row,i)=>`<button data-review="${i}"><small>${row.questionId?'Answer':row.duplicate?'Duplicate question':'New question'} · ${row.state==='pending'?'Awaiting Luna':row.duplicate && row.state==='duplicate'?'Luna confirmed':'Ready for review'}</small>
         <strong>${escapeText(row.question)}</strong><span>${escapeText(row.answers.map(a=>a.label).join(' · '))}</span></button>`).join('')}</div>
       ${total>items.length?'<p class="fine">Showing the oldest 40. More will appear as you review.</p>':''}
       <button class="big" data-action="account">My account</button>`);
@@ -110,18 +98,22 @@ export function feedback({modal,api,dialog}) {
   }
 
   function edit(row) {
-    const custom=!row.questionId;
+    const match=row.duplicate;
+    const merge=!!match?.id;
+    const custom=!row.questionId && !merge;
+    const answers=merge?row.missing:row.answers;
     modal('Review suggestion',`
       <form class="contribution">
+        ${match ? `<p class="fine">${match.queued?'An earlier suggestion asks the same question':'Already in the game'} · ${escapeText(match.question)}</p>` : ''}
         ${custom ? `<label>Question<textarea name="question" rows="2" maxlength="150" required>${escapeText(row.question)}</textarea></label>
           <label>Topic<select name="slot">${topics.map(s=>`<option ${s===row.slot?'selected':''}>${s}</option>`).join('')}</select></label>`
           : `<p><b>${escapeText(row.question)}</b></p>`}
-        <p>Answer and rarity</p>
-        ${row.answers.map(a=>`<div class="review-choice"><input aria-label="Answer" value="${escapeText(a.label)}" maxlength="90" ${custom?'':'required'}>
+        <p>${merge ? answers.length?'Only missing answers are shown.':'All suggested answers are already accepted.' : 'Answer and rarity'}</p>
+        ${answers.map(a=>`<div class="review-choice"><input aria-label="Answer" value="${escapeText(a.label)}" maxlength="90" ${custom||merge?'':'required'}>
           <select aria-label="Rarity">${tiers.slice(1).map((name,i)=>`<option value="${scores[i+1]}" ${scores[i+1]===a.points?'selected':''}>${scores[i+1]} · ${name}</option>`).join('')}</select></div>`).join('')}
         ${custom ? '<p class="fine">Clear an answer to omit it. Keep at least three.</p>' : ''}
         <p class="feedback-error" role="alert"></p>
-        <button class="big gold" type="submit">Approve & publish</button>
+        ${answers.length ? `<button class="big gold" type="submit">${merge?'Add missing answers':'Approve & publish'}</button>` : ''}
         <button class="big" type="button" id="decline">Decline</button>
       </form><button class="switch-account set-link" id="return-queue">Back to suggestions</button>`);
     const entry=find('form');
@@ -133,7 +125,7 @@ export function feedback({modal,api,dialog}) {
         label:div.querySelector('input').value.trim(),points:Number(div.querySelector('select').value)
       })).filter(a=>a.label);
       try {
-        await api({type,id:row.id,answers,slot:entry.elements.slot?.value,question:entry.elements.question?.value});
+        await api({type,id:row.id,answers,mergeId:match?.id,slot:entry.elements.slot?.value,question:entry.elements.question?.value});
         if (dialog.open && entry.isConnected) await inbox();
       } catch(e) {error.textContent=e.message;}
       finally {busy=false;}
