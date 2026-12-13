@@ -223,9 +223,9 @@ function needsNameChoice() {
 }
 
 function nameField(value='',show=false) {
-  return `<label for="real-name">Real name <small>Optional</small></label>
+  return `<label for="real-name">Real name <small>Optional but encouraged</small></label>
     <input id="real-name" maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
-    <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name in brackets on public leaderboards</label>`;
+    <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name on public leaderboards so everyone can see who won.</label>`;
 }
 
 function nameEditor(setup,playAfter=false) {
