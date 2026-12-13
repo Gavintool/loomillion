@@ -506,3 +506,89 @@ dialog:has(#auth) {padding-block:20px 25px;max-height:94svh}
   .squares i {width:18px}
   .hud {font-size:15px}
 }
+
+.owner-launch {width:100%;gap:10px;--base:#223f74;--under:#162d58;color:white;box-shadow:inset 0 -4px var(--under),0 3px var(--ink)}
+.owner-launch svg {width:19px;height:19px;color:#ffda54}
+.admin .owner-launch {margin-top:12px}
+body:has(.owner-page) > header,body:has(.owner-page) .landscape {display:none}
+.owner-page {min-height:100svh;background:#eff5fc;font-weight:700;padding-bottom:48px;overflow-wrap:anywhere}
+.owner-page h1,.owner-page h2 {font:clamp(2rem,4vw,2.75rem)/1 var(--pixel);filter:none}
+.owner-page h3 {font-size:1.35rem;line-height:1.3;letter-spacing:-.025em}
+.owner-page p {color:#485b77;line-height:1.45;margin:6px 0}
+.owner-page button {display:flex;align-items:center;justify-content:center;gap:9px;min-height:42px;padding:9px 15px;background:white;border:1.5px solid #b6c6db;border-radius:10px;font-weight:900;transition:background .12s;line-height:1.25}
+.owner-page button:hover {transform:none;background:#e4efff;filter:none}
+.owner-page button:active {transform:none;box-shadow:none}
+.owner-page button:disabled,.owner-form button:disabled {opacity:.55;cursor:default}
+.owner-page button.primary {background:#ffd44b;border:2px solid var(--ink);box-shadow:0 2px var(--ink);white-space:nowrap}
+.owner-page button.primary:hover {background:#ffe680}
+.owner-bar {background:var(--ink);color:white;border-bottom:4px solid #ffd44b}
+.owner-bar>div,.owner-body {width:min(1150px,94%);margin:auto}
+.owner-bar>div {display:flex;align-items:center;gap:14px;padding:15px 0}
+.owner-bar img {width:56px}
+.owner-bar button {margin-left:auto;color:var(--ink);background:var(--cream);flex:none}
+.owner-page nav {display:flex;align-items:center;gap:5px;margin:18px 0 26px;border-bottom:1px solid #cbd9eb;flex-wrap:wrap}
+.owner-page nav button {border:0;background:none;border-radius:0;border-bottom:4px solid transparent;padding:12px 16px;color:#4e607d}
+.owner-page nav button[aria-pressed=true] {border-color:#2663aa;color:var(--ink)}
+.owner-title,.choices-head,.owner-kicker,.owner-search {display:flex;align-items:center;justify-content:space-between;gap:14px}
+.owner-title,.owner-search {margin-bottom:17px}
+.owner-status:not(:empty) {border-radius:8px;padding:12px 16px;margin:0 0 16px;background:#d9e8ff}
+.owner-columns,.owner-manage {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px;align-items:start}
+.owner-page .owner-list {display:grid;gap:10px;grid-template-columns:100%}
+.long-list,.owner-answers {max-height:max(460px,65vh);overflow:auto;scrollbar-gutter:stable;padding:5px}
+.owner-page .owner-list button {display:block;text-align:left;width:100%;font-size:1.05rem;line-height:1.32;padding:15px 18px;border:2px solid #d1dcec;border-radius:14px}
+.owner-list button>span,.owner-kicker {display:flex;justify-content:space-between;color:#2d5789;font-size:.9rem;margin-bottom:7px;font-weight:900}
+.owner-page small {font-size:.875rem;font-weight:750;color:#546781}
+.owner-list button[aria-pressed=true] {background:#203f73;border-color:var(--ink);color:white;box-shadow:inset 5px 0 #ffd44b}
+.owner-list button[aria-pressed=true] span,.owner-list button[aria-pressed=true] small {color:#ffdf71}
+.owner-detail,.owner-manage section,.owner-history article {padding:24px;background:white;border-radius:18px;border:1.5px solid #cedbec;box-shadow:0 3px 0 #dce5f2}
+.owner-detail {scroll-margin-top:12px}
+.owner-detail h3 {font-size:clamp(1.27rem,2vw,1.55rem)}
+.owner-kicker {margin-bottom:12px}
+.owner-kicker button {color:#234f8e}
+.choices-head {margin:22px 0 12px}
+.owner-page .owner-answers button {width:100%;border:0;border-top:1px solid #dae2ec;text-align:left;padding:13px 4px;gap:14px;border-radius:0}
+.owner-answers button span:first-child {flex:1;min-width:0}
+.owner-answers small {display:block;margin-top:4px;line-height:1.4}
+.owner-answers b {color:#24548d;font-size:.9rem}
+.owner-answers .tier {text-align:center;min-width:68px}
+.owner-manage,.owner-history {margin-top:18px}
+.owner-manage section,.owner-history,.owner-form,.create-rows {display:grid;gap:12px}
+.owner-form label {display:grid;gap:6px;font-size:1rem;font-weight:900}
+.owner-form [role=alert] {color:var(--red);margin:0}
+.owner-form [role=alert]:empty {display:none}
+.owner-form select,.owner-page select,.owner-page input,.owner-form input,.owner-form textarea {
+  border:2px solid #b7c6db;background:white;border-radius:10px;padding:10px 12px;color:var(--ink);min-width:0;font:inherit;font-size:1rem
+}
+.owner-form select,.owner-page select {appearance:none;background:linear-gradient(45deg,transparent 50%,#234f8e 50%) right 17px center/6px 6px no-repeat,linear-gradient(135deg,#234f8e 50%,transparent 50%) right 11px center/6px 6px no-repeat,white;padding-right:32px;max-width:100%}
+.owner-search select {min-width:154px}
+.owner-form,.owner-form label {grid-template-columns:minmax(0,1fr)}
+.create-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.owner-page .danger,.owner-form .danger {color:var(--red);border-color:#bc7480}
+.owner-history h3 {margin:10px 0}
+.owner-history button {margin-top:15px}
+@media(max-width:760px) {
+  .owner-bar>div {gap:7px}
+  .owner-bar h1 {font-size:1.7rem}
+  .owner-bar img {width:34px}
+  .owner-page button {padding:8px 10px;font-size:.9rem}
+  .owner-page nav {margin:9px 0 18px;gap:0}
+  .owner-page nav button {padding-inline:8px}
+  .owner-columns,.owner-manage {grid-template-columns:minmax(0,1fr);gap:14px}
+  .owner-title,.owner-search {align-items:stretch;flex-direction:column;gap:8px}
+  .owner-title button {align-self:flex-start}
+  .owner-detail,.owner-history article,.owner-manage section {padding:16px}
+  .owner-page .owner-list button {padding:12px;font-size:1rem}
+  .owner-page .owner-answers button {gap:8px;font-size:1rem}
+  .long-list {max-height:38vh}
+  .owner-answers {max-height:none;padding:0}
+  .owner-page .choices-head {gap:6px;font-size:.9rem}
+}
+.owner-kicker {flex-wrap:wrap;gap:8px}
+.owner-kicker span {margin-right:auto}
+@media(max-width:760px) {
+  .owner-page nav {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .owner-page nav button {grid-column:span 2;padding-inline:2px}
+  .owner-page nav button:nth-child(n+4) {grid-column:span 3}
+  .owner-kicker span {flex-basis:100%}
+  .owner-page .owner-kicker button {flex:1;padding:7px}
+}

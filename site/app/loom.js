@@ -1,3 +1,4 @@
+import {ownerDashboard} from './owner.js';
 import {gameAudio} from './audio.js';
 import {feedback,escapeText} from './feedback.js';
 import {dayKey, newRound, step, total, QUESTION_TIME} from '../lib/game.js';
@@ -109,6 +110,14 @@ function toolbar() {
     + tool('sound',audio.enabled ? 'sound' : 'mute',audio.enabled ? 'Mute all sound' : 'Enable sound');
 }
 
+const ownerButton = `<button class="tool owner-launch" data-action="dashboard">${icon('calendar')}Owner dashboard</button>`;
+
+async function dashboard() {
+  if (!profile.admin || round) return;
+  dialog.close();
+  await ownerDashboard({main,api,modal,dialog,icon,profile});
+}
+
 function home() {
   clearRiver();
   round = null;
@@ -127,6 +136,7 @@ function home() {
         <button class="big gold" data-action="daily">${icon('play')}${dailyLabel}</button>
         <button class="big" data-action="practice">${icon('infinity')}Unlimited</button>
         <button class="help-game" data-action="contribute">${icon('star')} Help improve Loomillion</button>
+        ${profile.admin ? ownerButton : ''}
         <div class="home-links">
           <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
           <button class="archive-link" data-action="reportBug">${icon('bug')}Report a bug</button>
@@ -164,7 +174,7 @@ let clockOffset = 0;
 async function refresh() {
   profile = await api();
   clockOffset = profile.now - Date.now();
-  if (!round) home();
+  if (!round && (!main.matches('.owner-page') || !profile.admin || homeDay!==profile.day)) home();
 }
 
 function setLabel({day}) {
@@ -377,6 +387,7 @@ function account(playAfter = false) {
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
       <h3 id="admin-title">Admin settings</h3>
+      ${ownerButton}
       <button class="big" data-action="inbox">Review suggestions</button>
       <button class="big" data-action="bugs">Bug reports</button>
       <button class="big" data-action="usernames">Review usernames</button>
@@ -396,6 +407,7 @@ function account(playAfter = false) {
 
 async function reviewUsernames() {
   if (!profile.admin) return;
+  modal('Review usernames','<p>Loading usernames…</p>');
   const {items}=await api(null,'usernames');
   if (!dialog.open) return;
   modal('Review usernames', `
@@ -792,6 +804,8 @@ document.addEventListener('click', e => {
   if (!['sound','music','skip'].includes(action)) chime([520]);
   switch (action) {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
+    case 'dashboard': dashboard().catch(failure); break;
+    case 'exitDashboard': home(); refresh().catch(failure); break;
     case 'contribute': community.homeForm(); break;
     case 'inbox': community.inbox(); break;
     case 'reportBug': community.reportBug(round?.mode); break;

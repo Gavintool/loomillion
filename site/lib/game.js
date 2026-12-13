@@ -25,7 +25,7 @@ function dailyRandom(day) {
   };
 }
 
-const slots = ['campus','life','class','activity','trivia'];
+export const slots = ['campus','life','class','activity','trivia'];
 
 function shuffled(items,random) {
   const result = [...items].sort((a,b) => a.id.localeCompare(b.id,'en'));
