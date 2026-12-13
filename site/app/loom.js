@@ -1,0 +1,680 @@
+import {dayKey, newRound, step, total, QUESTION_TIME} from '../lib/game.js';
+import {makeRiver} from './river.js';
+import {rarity, scores as tierScores, tiers} from '../lib/scoring.js';
+
+let profile = {};
+let catalog = [];
+let offset = 0;
+let pending = false;
+const serverTime = () => Date.now() + offset;
+
+const gameHost = document.querySelector('meta[name="game-host"]')?.content || '';
+async function api(action, view = '') {
+  if (gameHost && action) throw Error('Open the daily game to sign in.');
+  const response = await fetch(gameHost + '/api/game?view=' + view + (gameHost ? '&guest=1' : ''), action ? {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)
+  } : {cache:'no-store',credentials:gameHost ? 'omit' : 'same-origin'});
+  if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Connection lost. Reload the page to reconnect.');
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(Error(data.error || 'Could not load the game.'), {newSet:data.newSet,needsNickname:data.needsNickname});
+  return data;
+}
+
+function failure(error) {
+  if (error.needsNickname) {
+    refresh().then(()=>account(true)).catch(failure);
+    return;
+  }
+  if (error.newSet) {
+    home();
+    modal('New daily questions', `
+      <p>The daily has changed. Start fresh with five new questions.</p>
+      <button class="big gold" data-action="daily">Play Daily</button>`);
+    refresh().catch(()=>{});
+    return;
+  }
+  const message = document.querySelector('#message');
+  if (message) message.textContent = error.message;
+  else {
+    modal('Couldn’t connect', '<p id="error"></p><button class="big gold" data-action="close">Okay</button>');
+    $('#error').textContent = error.message;
+  }
+}
+
+const $ = (selector) => document.querySelector(selector);
+const main = $('main');
+const dialog = $('dialog');
+const icons = {
+  calendar:'M3 0h2v2h6V0h2v2h3v14H0V2h3z M2 6v8h12V6z M4 8h3v2H4z M9 8h3v2H9z M4 11h3v2H4z',
+  trophy:'M3 1h10v1h3v5h-1v1h-2v1h-2v1H9v2h3v1h1v2H3v-2h1v-1h3v-2H5V9H3V8H1V7H0V2h3z M2 4v2h1v1h1V4z M12 4v3h1V6h1V4z',
+  player:'M6 0h4v1h1v1h1v4h-1v1h-1v1H6V7H5V6H4V2h1V1h1z M4 9h8v1h2v2h1v4H1v-4h1v-2h2z',
+  help: 'M4 0h8v2h2v2h2v8h-2v2h-2v2H4v-2H2v-2H0V4h2V2h2z M5 3v1H4v2h2V5h4v2H8v1H7v2h2V9h2V8h1V4h-1V3z M7 11v2h2v-2z',
+  stats: 'M1 7h3v8H1z M6 2h3v13H6z M11 5h3v10h-3z',
+  sound: 'M0 6h3V5h1V4h1V3h1V2h2v12H6v-1H5v-1H4v-1H3v-1H0z M9 5h2v1h1v4h-1v1H9V9h1V7H9z M12 2h2v2h1v2h1v4h-1v2h-1v2h-2v-3h1V9h1V7h-1V5h-1z',
+  mute: 'M0 6h3V5h1V4h1V3h1V2h2v12H6v-1H5v-1H4v-1H3v-1H0z M10 5h2v1h2V5h2v2h-2v2h2v2h-2v-1h-2v1h-2V9h2V7h-2z',
+  play: 'M2 1h3v1h2v1h2v1h2v1h2v1h2v4h-2v1h-2v1H9v1H7v1H5v1H2z',
+  infinity: 'M2 3h4v1h1v1h2V4h1V3h4v1h1v1h1v6h-1v1h-1v1h-4v-1H9v-1H7v1H6v1H2v-1H1v-1H0V5h1V4h1z M2 6v4h1v1h2v-1h1V9h1V7H6V6H5V5H3v1z M14 6h-1V5h-2v1h-1v1H9v2h1v1h1v1h2v-1h1z',
+  home: 'M7 1h2v1h2v2h2v2h2v1h1v2h-2v6H9v-5H7v5H2V9H0V7h1V6h2V4h2V2h2z',
+  close: 'M2 1h2v2h2v2h1v1h2V5h1V3h2V1h2v1h1v2h-2v2h-2v1h-1v2h1v1h2v2h2v2h-1v1h-2v-2h-2v-2H9v-1H7v1H6v2H4v2H2v-1H1v-2h2v-2h2V9h1V7H5V6H3V4H1V2h1z',
+  star: 'M7 0h2v4h2v2h2v1h3v2h-3v1h-2v2H9v4H7v-4H5v-2H3V9H0V7h3V6h2V4h2z',
+  pin: 'M5 0h6v1h2v2h1v6h-2v2h-1v2H9v2H7v-2H5v-2H4V9H2V3h1V1h2z M6 4v4h4V4z'
+};
+
+function icon(name) {
+  return `<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" fill-rule="evenodd"><path d="${icons[name]}"/></svg>`;
+}
+
+function tool(action, symbol, label, visible = false) {
+  return `<button class="tool" data-action="${action}" aria-label="${label}" title="${label}">${icon(symbol)}${visible ? label : ''}</button>`;
+}
+
+const memory = new Map();
+function read(key) {
+  if (memory.has(key)) return memory.get(key);
+  try { return JSON.parse(localStorage.getItem('loomilion.' + key)); }
+  catch { return null; }
+}
+
+function save(key, value) {
+  try { localStorage.setItem('loomilion.' + key, JSON.stringify(value)); }
+  catch { memory.set(key, value); }
+}
+
+let sound = read('sound') !== false;
+let audio;
+function chime(notes) {
+  if (!sound || !window.AudioContext) return;
+  audio ??= new AudioContext();
+  if (audio.state === 'suspended') audio.resume();
+  notes.forEach((hz, i) => {
+    const start = audio.currentTime + i * .09;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = 'triangle';
+    oscillator.frequency.value = hz;
+    oscillator.connect(gain).connect(audio.destination);
+    gain.gain.setValueAtTime(.1, start);
+    gain.gain.exponentialRampToValueAtTime(.001, start + .24);
+    oscillator.start(start);
+    oscillator.stop(start + .25);
+  });
+}
+
+let river;
+let round;
+let timer;
+let homeDay;
+function toolbar() {
+  $('#left').innerHTML = round ? tool('home', 'home', 'Home') : tool('help', 'help', 'How to play', true);
+  $('#tools').innerHTML = (round ? '' : tool('board','trophy','Daily leaderboard') + (gameHost ? '' : tool('stats', 'stats', 'Statistics')) + tool('account','player',profile.signOut ? 'My account' : 'Sign in',true))
+    + tool('sound', sound ? 'sound' : 'mute', sound ? 'Mute sound' : 'Enable sound');
+}
+
+function home() {
+  clearRiver();
+  round = null;
+  toolbar();
+  homeDay = profile.day || dayKey(Date.now());
+  const dailyLabel = dailyTitle();
+  main.className = 'home';
+  main.innerHTML = `
+    <section class="welcome">
+      <div class="mascot" aria-hidden="true">
+        ${icon('star')}${icon('star')}<img src="/pelican.png" alt="">${icon('star')}${icon('star')}
+      </div>
+      <h1><img src="/wordmark.svg" alt="Loomilion"></h1>
+      <p class="tagline">The rarer your answer, the higher your score!</p>
+      <div class="modes">
+        <button class="big gold" data-action="daily">${icon('play')}${dailyLabel}</button>
+        <button class="big" data-action="practice">${icon('infinity')}Unlimited</button>
+        <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
+      </div>
+    </section>
+    <div class="location">${icon('pin')} Loomis Chaffee <span>·</span> Windsor, CT</div>`;
+}
+
+function modal(title, content) {
+  dialog.innerHTML = `<div class="heading"><h2 id="heading">${title}</h2>${tool('close','close','Close')}</div>${content}`;
+  dialog.scrollTop = 0;
+  if (!dialog.open) dialog.showModal();
+}
+
+function instructions() {
+  modal('How to play', `
+    <p>Swim the Farmington River with a Loomis answer your classmates might miss.</p>
+    <div class="guide">${tiers.slice(1).map((name,i)=>`<span class="tier t${i+1}">${name} · ${tierScores[i+1]}</span>`).join('')}</div>
+    <ol>
+      <li>Type one answer per question. You have <b>30 seconds</b> and can retry until you get one right.</li>
+      <li>Your first correct answer locks in. Rarer answers earn more, up to <b>100 points</b>. Skip or run out of time for zero.</li>
+      <li>Your pelican swims farther for rarer answers. After five questions, scroll below your total to review answers and sources.</li>
+    </ol>
+    <p>New rounds start with four questions about everyday Loomis life. The fifth digs into school trivia. Try a campus nickname or an abbreviation.</p>
+    <p>Everyone plays the same daily questions. A new set starts at midnight in Windsor or when the host replaces the questions. Daily scores appear under your nickname. Unlimited draws from the other questions.</p>
+    <p class="fine">Rarity is an estimate. For names, tiers follow the source order. Faculty answers accept last names. We accept common variations, but some open-ended questions may have other valid answers. This fan game is unofficial.</p>
+    <button class="big gold" data-action="close">Got it</button>`);
+}
+
+let clockOffset = 0;
+async function refresh() {
+  profile = await api();
+  clockOffset = profile.now - Date.now();
+  if (!round) home();
+}
+
+function setLabel({day}) {
+  return archiveDate.format(Date.parse(day));
+}
+
+const archiveDate = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+async function archive(end) {
+  const {entries,earlier,later} = await api(null,'archive'+(end ? '&day='+encodeURIComponent(end) : ''));
+  const page = (date,label) => date ? `<button class="set-link" data-action="archive" data-day="${date}">${label}</button>` : '';
+  modal('Daily archive', `
+    <p class="fine">A new daily opens at midnight Eastern. Play past dailies without changing the leaderboard.</p>
+    ${entries.length===1 && entries[0].active ? '<p class="archive-empty">Today’s game will be available to replay after midnight.</p>' : ''}
+    <div class="archive-list">${entries.map(({day,set,active,count,score})=>{
+      const date = archiveDate.format(Date.parse(day));
+      const params = `data-day="${day}" data-set="${set}"`;
+      const label = !active ? 'Replay' : score!=null ? 'Results' : profile.day===day && profile.set===set && profile.phase ? 'Resume' : 'Play';
+      return `<div class="archive-row">
+        <div><strong>${date}</strong>
+          <small>${active ? '<b>Live</b> · ' : ''}${count} ${count===1 ? 'player' : 'players'}${score!=null ? ' · You '+score : ''}</small>
+        </div>
+        <button class="tool" data-action="board" ${params} aria-label="Leaderboard for ${date}">${icon('trophy')}</button>
+        <button class="big ${active?'gold':''}" data-action="${active?'daily':'replay'}" ${params}>${label}</button>
+      </div>`;
+    }).join('')}</div>
+    ${earlier||later ? `<nav class="set-picker"><span>${page(earlier,'← Older')}</span><span>${page(later,'Newer →')}</span></nav>` : ''}`);
+}
+
+async function board(dayFilter, setFilter) {
+  const query = dayFilter ? '&day='+encodeURIComponent(dayFilter)+'&set='+Number(setFilter) : '';
+  const {day,rows,count,set,active} = await api(null,'board'+query);
+  const current = profile.day === day && profile.set === set;
+  modal('Daily leaderboard', `
+    <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
+    ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${row.nickname}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
+      : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
+    <p class="fine">One score per player per day. Ties share a rank.</p>
+    <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
+    <button class="big gold" data-action="${round ? 'close' : 'daily'}">${round ? 'Back to results' : active && current ? dailyTitle() : 'Open current daily'}</button>`);
+}
+
+function dailyTitle() {
+  return !profile.phase ? 'Play Daily' : profile.phase === 'complete' ? 'Daily Results' : 'Resume Daily';
+}
+
+function account(playAfter = false) {
+  if (gameHost) {
+    window.location.assign(gameHost + '/?daily=1');
+    return;
+  }
+  if (!profile.signOut) {
+    modal('Sign in', `<p>Sign in with ChatGPT to play the daily round, save progress and join the leaderboard under a nickname.</p>
+      <a class="big gold" href="${profile.signIn || '/signin-with-chatgpt?return_to=%2F'}" target="_top">Sign in with ChatGPT</a>
+      <p class="fine">Have a ChatGPT account with your @loomis.org email? You can use it here.</p>
+      <button class="big" data-action="practice">Play Unlimited</button>`);
+    return;
+  }
+  const setup = profile.needsNickname;
+  modal(setup ? 'Pick a nickname' : 'My account', `
+    ${setup ? '<div class="welcome-player"><img src="/pelican.png" alt="">Finish your Loomilion profile to play Daily. Your past scores stay with you.</div>' : '<p>Signed in with ChatGPT</p>'}
+    <form id="nickname">
+      <label for="name">Leaderboard nickname</label>
+      <input id="name" value="${profile.nickname || ''}" placeholder="RiverRunner" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocomplete="off" required>
+      <p class="fine">Your nickname and daily scores are public. Leave out your real name. Use 3–18 letters, numbers or underscores, starting with a letter.</p>
+      <p role="status" id="saved"></p>
+      <button class="big gold">${setup ? (playAfter ? 'Save & play' : 'Create profile') : 'Save nickname'}</button>
+    </form>
+    ${profile.admin && !setup ? `<section class="admin" aria-labelledby="admin-title">
+      <h3 id="admin-title">Admin settings</h3>
+      <div class="admin-set">
+        <strong>Everyone</strong>
+        <p class="fine">Replace today’s questions and clear today’s scores for everyone.</p>
+        <button class="big gold" data-action="confirmReplace">Replace daily questions</button>
+      </div>
+      <strong>Just me</strong>
+      <p class="fine">${profile.phase ? 'Remove your score and progress for today’s game to replay the same questions.' : 'You haven’t started today’s game.'}</p>
+      <button class="big" data-action="confirmReset" ${profile.phase ? '' : 'disabled'}>Reset my daily round</button>
+    </section>` : ''}
+    <a class="signout" target="_top" href="${profile.signOut}">Sign out</a>`);
+  $('#nickname').onsubmit = async event => {
+    event.preventDefault();
+    if (pending) return;
+    pending = true;
+    const feedback = $('#saved');
+    try {
+      const result = await api({type:'nickname',name:$('#name').value.trim()});
+      profile.nickname = result.nickname;
+      profile.needsNickname = false;
+      if (!setup) feedback.textContent = 'Nickname saved!';
+      else if (dialog.open && feedback.isConnected) {
+        dialog.close();
+        if (!round) home();
+      } else return;
+    } catch(error) { feedback.textContent = error.message; return; }
+    finally { pending = false; }
+    if (setup && playAfter) start('daily');
+  };
+}
+
+async function openAccount() {
+  pending = true;
+  try {
+    await refresh();
+    account();
+  } catch (error) { failure(error); }
+  finally { pending = false; }
+}
+
+function confirmReplace() {
+  if (!profile.admin) return;
+  modal('Replace questions?', `
+    <p>This permanently deletes the questions, progress and scores for <b>${setLabel(profile)}</b> for everyone.</p>
+    <p>Everyone starts over with five new questions. Earlier dates stay in the archive.</p>
+    <div class="actions">
+      <button class="big" data-action="account">Cancel</button>
+      <button class="big reset" data-action="replaceDaily">Replace for all</button>
+    </div>`);
+  $('dialog [data-action="account"]').focus();
+}
+
+async function replaceDaily() {
+  if (!profile.admin) return;
+  pending = true;
+  try {
+    const {day,set} = await api({type:'replaceDaily',day:profile.day,set:profile.set});
+    profile = {...profile,day,set,attempt:null,phase:null,scores:profile.scores.filter(row=>row.day!==day)};
+    home();
+    modal('New daily is live', `
+      <p>Everyone can play the five new questions. Today’s leaderboard is clear.</p>
+      <button class="big gold" data-action="daily">Play Daily</button>`);
+    $('dialog [data-action="daily"]').focus();
+  } catch (error) { failure(error); }
+  finally { pending = false; }
+}
+
+function confirmReset() {
+  if (!profile.admin || !profile.phase) return;
+  modal('Reset your daily round?', `
+    <p>This permanently removes your progress and leaderboard score for ${setLabel(profile)}. Your earlier scores and everyone else’s rounds stay the same.</p>
+    <div class="actions">
+      <button class="big" data-action="account">Cancel</button>
+      <button class="big reset" data-action="resetDaily">Reset my round</button>
+    </div>`);
+  $('dialog [data-action="account"]').focus();
+}
+
+async function resetDaily() {
+  if (!profile.admin || !profile.phase) return;
+  pending = true;
+  try {
+    const {day,set,attempt} = profile;
+    await api({type:'resetDaily',day,set,attempt});
+    profile.phase = null;
+    profile.attempt = null;
+    profile.scores = profile.scores.filter(score=>score.day !== day || score.set !== set);
+    home();
+    modal('Daily round reset', `
+      <p>Your score has been cleared. The timer starts when you play.</p>
+      <button class="big gold" data-action="daily">Play Daily</button>`);
+    $('dialog [data-action="daily"]').focus();
+  } catch (error) { failure(error); }
+  finally { pending = false; }
+}
+
+function stats() {
+  const entries = profile.scores || [];
+  const scores = entries.map(r=>r.score);
+  const mean = Math.round(scores.reduce((a,b) => a+b, 0) / (scores.length || 1));
+  modal('Daily stats', `
+    <div class="metrics"><div><strong>${entries.length}</strong>Played</div><div><strong>${mean}</strong>Average</div><div><strong>${Math.max(0,...scores)}</strong>Best</div></div>
+    ${entries.length ? `<h3>Recent rounds</h3>${entries.slice(0,5).map(({day,set,score}) =>
+      `<div class="row"><button class="set-link" data-action="board" data-day="${day}" data-set="${set}">${setLabel({day,set})}</button><b>${score} / 500</b></div>`).join('')}` : '<p>Finish a daily game to record your first score.</p>'}
+    <p class="fine">Unlimited games don’t count toward your stats.</p>
+    <button class="big gold" data-action="daily">${dailyTitle()}</button>`);
+}
+
+function accept(data) {
+  offset = data.now - Date.now();
+  round = data.round;
+  catalog = data.recap ?? [data.question];
+  profile.phase = round.phase;
+  profile.day = round.day;
+  profile.set = round.set ?? 1;
+}
+
+async function start(mode,day,set) {
+  if (pending) return;
+  pending = true;
+  try {
+    if (mode === 'daily') {
+      if (gameHost) return account();
+      if (!profile.nickname) {
+        await refresh();
+        if (!profile.nickname) return account(true);
+      }
+      accept(await api({type:'start'}));
+    } else if (mode === 'replay') {
+      const data = await api(null,'replay&day='+encodeURIComponent(day)+'&set='+Number(set));
+      catalog = data.questions;
+      round = {...newRound(catalog,mode,Date.now()),day:data.day,set:data.set,ids:catalog.map(q=>q.id)};
+      offset = 0;
+    } else {
+      catalog = await api(null,'practice');
+      round = newRound(catalog, mode, Date.now());
+      offset = 0;
+    }
+    dialog.close();
+    clearRiver();
+    toolbar();
+    render();
+  } catch (error) { failure(error); }
+  finally { pending = false; }
+}
+
+function currentId() {
+  return round.ids[round.results.length - (round.phase === 'playing' ? 0 : 1)];
+}
+
+async function act(type, text) {
+  if (pending) return;
+  pending = true;
+  const before = round;
+  try {
+    const action = {type, id: currentId(), text, day:round.day, set:round.set, attempt:round.attempt};
+    if (round.mode === 'daily') accept(await api(action));
+    else round = step(catalog,round,action,Date.now());
+    if (round.phase === 'playing' && before.phase === 'playing' && before.results.length === round.results.length) {
+      if (type === 'guess') {
+        $('#message').textContent = 'That’s not on the list. Try again!';
+        $('#guess').select();
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('#guess').animate([{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}], {duration:180});
+        chime([210,160]);
+      }
+      return;
+    }
+    if (round.phase === 'reveal' && !rarity(round.results.at(-1))) chime([330,220]);
+    if (round.phase === 'complete') chime([523,659,784,1047]);
+    render();
+  } catch (error) {
+    if (type === 'tick') {
+      clearInterval(timer);
+      $('#time').textContent = '0s';
+    }
+    failure(error);
+  } finally { pending = false; }
+}
+
+function countdown() {
+  const left = round.deadline - serverTime();
+  if (left <= 0) return act('tick');
+  $('#time').textContent = Math.ceil(left / 1000);
+  $('.dock').style.setProperty('--remaining', Math.min(100,100 * left / QUESTION_TIME) + '%');
+  $('.dock').classList.toggle('urgent', left <= 5000);
+}
+
+function steps(index) {
+  return round.ids.map((id,i)=>{
+    const result = round.results[i];
+    const status = result ? 't'+rarity(result) : i===index ? 'current' : '';
+    return `<i class="${status}"></i>`;
+  }).join('');
+}
+
+function clearRiver() {
+  clearInterval(timer);
+  river?.destroy();
+  river = null;
+  document.body.classList.remove('on-river','finished');
+  window.scrollTo(0,0);
+}
+
+function render() {
+  clearInterval(timer);
+  if (round.phase === 'complete') return results();
+  if (!river) {
+    document.body.classList.add('on-river');
+    main.className = 'crossing';
+    main.innerHTML = `<canvas aria-hidden="true" id="scene"></canvas><div class="play-ui"></div>`;
+    river = makeRiver($('#scene'),chime);
+  }
+  const question = catalog.find(q => q.id === currentId());
+  const index = round.ids.indexOf(question.id);
+  const playing = round.phase === 'playing';
+  $('.play-ui').innerHTML = `
+    <div class="hud">
+      <div class="squares" aria-hidden="true">${steps(index)}</div>
+      <div>${round.mode === 'daily' ? 'Daily' : round.mode === 'replay' ? 'Replay' : 'Unlimited'} · ${index+1} of ${round.ids.length}</div>
+    </div>
+    ${playing ? `
+      <section class="prompt plate">
+        <div class="eyebrow">${question.category} <span>·</span> ${question.difficulty}</div>
+        <h2 id="question">${question.question}</h2>
+      </section>
+      <form class="dock" autocomplete="off">
+        <div id="message" role="status"></div>
+        <div class="clock" aria-label="Seconds left"><span id="time">30</span></div>
+        <div class="entry"><input aria-labelledby="question" id="guess" placeholder="Type one answer…" maxlength="100" spellcheck="false" autocorrect="off" autocapitalize="off" enterkeyhint="send" required></div>
+        <button class="swim-button" type="submit">Swim</button>
+        <button type="button" class="skip" data-action="skip">Skip</button>
+      </form>` : reveal(index)}
+  `;
+  river.update(round,$('.callout'));
+  if (playing) {
+    $('form').onsubmit = event => {
+      event.preventDefault();
+      act('guess', $('#guess').value);
+    };
+    $('#guess').oninput = () => { $('#message').textContent = ''; };
+    $('#guess').focus({preventScroll:true});
+    timer = setInterval(countdown, 100);
+    countdown();
+  } else {
+    $('[data-action="next"]').focus({preventScroll:true});
+  }
+}
+
+function reveal(index) {
+  const result = round.results[index];
+  const level = rarity(result);
+  const answer = result.label || (result.outcome === 'timeout' ? 'Time’s up!' : 'Skipped');
+  return `
+    <section class="callout t${level}" role="status">
+      <div class="answer plate">
+        ${level ? `<div class="eyebrow">${tiers[level]}</div>` : ''}
+        <h2>${answer}</h2>
+      </div>
+    </section>
+    <div class="dock continue">
+      <button class="swim-button" data-action="next">${round.results.length === round.ids.length ? 'See results' : 'Next question'}</button>
+    </div>`;
+}
+
+function sourceLabel(url) {
+  const {hostname,pathname} = new URL(url);
+  if (hostname === 'lc-log.org') return 'The Log';
+  if (hostname === 'thefoundersleague.org') return 'Founders League';
+  if (hostname === 'schooldesigns.com') return 'School Designs';
+  if (pathname.endsWith('Campus-Map.pdf')) return 'Campus map';
+  if (pathname.endsWith('.pdf')) return 'School guide';
+  if (pathname.includes('/daily-bulletin/open-hours')) return 'Open hours';
+  if (pathname.includes('/daily-bulletin')) return 'Daily Bulletin';
+  if (pathname.includes('/archives/')) return 'School archives';
+  if (pathname.endsWith('/living-on-campus')) return 'Living on campus';
+  if (pathname.endsWith('/dining')) return 'Dining';
+  if (pathname.endsWith('/student-activities')) return 'Student activities';
+  if (pathname.endsWith('/katharine-brush-library')) return 'Brush Library';
+  return 'Loomis Chaffee';
+}
+
+function reviewItem(result, index) {
+  const q = catalog.find(item=>item.id===result.id);
+  const answers = [...q.answers].sort((a,b)=>b.points-a.points);
+  const level = rarity(result);
+  const labels = q.sources.map(sourceLabel);
+  const sources = q.sources.map((source,i) => {
+    const name = labels[i];
+    const repeated = labels.filter(label=>label===name).length > 1;
+    const suffix = repeated ? ' ' + labels.slice(0,i+1).filter(label=>label===name).length : '';
+    return `<a href="${source}" target="_blank" rel="noopener">${name}${suffix}</a>`;
+  }).join('');
+  return `<article class="review plate t${level}">
+    <div class="eyebrow">Question ${index+1} · ${level ? tiers[level] : result.outcome==='skip' ? 'Skipped' : 'Time’s up'}</div>
+    <h3>${q.question}</h3>
+    <div class="your-answer"><span>${result.label || 'No answer'}</span><b>${result.points} pts</b></div>
+    <div class="review-tools">
+      <details>
+        <summary>${answers.length} accepted answers</summary>
+        ${answers.length>=12 ? '<input class="find-answer" type="search" placeholder="Find an answer…" aria-label="Filter accepted answers"><p class="no-matches" role="status" hidden>No matches</p>' : ''}
+        ${answers.map(a=>{
+          const tier = rarity(a);
+          const yours = result.label === a.label;
+          return `<div class="key-row t${tier}${yours ? ' yours' : ''}">
+            <span>${a.label}${yours ? ' <small>✓ You</small>' : ''}</span>
+            <span class="key-tier">${tiers[tier]}</span>
+            <b>${a.points} pts</b>
+          </div>`;
+        }).join('')}
+      </details>
+      <div class="sources">${sources}</div>
+    </div>
+  </article>`;
+}
+
+function roundLabel() {
+  if (round.mode === 'practice') return 'Unlimited';
+  return (round.mode === 'daily' ? 'Daily · ' : 'Replay · ') + setLabel(round);
+}
+
+function results() {
+  clearRiver();
+  document.body.classList.add('finished');
+  main.className = 'recap';
+  main.innerHTML = `<section class="finish plate">
+    <div class="eyebrow">${roundLabel()}</div>
+    <h2>Swim complete!</h2>
+    <div class="final-score">${total(round)} <span>/ 500</span></div>
+    <div class="squares">${steps(-1)}</div>
+    <div class="actions">
+      <button class="big" data-action="share">Share</button>
+      ${round.mode === 'replay' ? '<button class="big gold" data-action="archive" data-day="'+round.day+'">Archive</button>' :
+        `<button class="big gold" data-action="practice">${round.mode === 'daily' ? 'Unlimited' : 'Play again'}</button>`}
+    </div>
+    ${round.mode === 'practice' ? '' : `<button class="big board-link" data-action="board" data-day="${round.day}" data-set="${round.set}">${icon('trophy')} ${round.mode==='daily'?'Daily':'Original'} leaderboard</button>`}
+    <p id="copied" role="status"></p>
+  </section>
+  <section class="breakdown" aria-label="Round breakdown">
+    <h2>Your answers</h2>
+    ${round.results.map(reviewItem).join('')}
+    <button class="big gold" data-action="home">Back home</button>
+  </section>`;
+  for (const input of main.querySelectorAll('.find-answer')) {
+    const details = input.closest('details');
+    const review = input.closest('.review');
+    const index = [...main.querySelectorAll('.review')].indexOf(review);
+    const answers = catalog.find(q=>q.id===round.ids[index]).answers;
+    const normalize = value => value.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const forms = new Map(answers.map(a=>[a.label,[a.label,...a.aliases].map(normalize)]));
+    const rows = [...details.querySelectorAll('.key-row')];
+    input.oninput = () => {
+      const query = normalize(input.value);
+      for (const row of rows) {
+        const label = row.firstElementChild.firstChild.textContent.trim();
+        row.hidden = !forms.get(label).some(form=>form.includes(query));
+      }
+      details.querySelector('.no-matches').hidden = rows.some(row=>!row.hidden);
+    };
+  }
+  $('[data-action="share"]').focus({preventScroll:true});
+}
+
+async function share() {
+  const mode = roundLabel();
+  const blocks = ['⬛','⬜','🟩','🟦','🟪','🟨'];
+  const text = `Loomilion · ${mode}\n${round.results.map(r => blocks[rarity(r)]).join('')} ${total(round)}/500`;
+  try {
+    await navigator.clipboard.writeText(text);
+    if ($('#copied')) $('#copied').textContent = 'Score copied!';
+  } catch {
+    modal('Share your score', '<textarea readonly aria-label="Score"></textarea>');
+    $('textarea').value = text;
+    $('textarea').select();
+  }
+}
+
+document.addEventListener('click', e => {
+  const button = e.target.closest('button[data-action]');
+  if (!button || pending) return;
+  const action = button.dataset.action;
+  if (action !== 'sound' && action !== 'skip') chime([520]);
+  switch (action) {
+    case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
+    case 'archive': archive(button.dataset.day).catch(failure); break;
+    case 'next': case 'skip': act(action); break;
+    case 'help': instructions(); break;
+    case 'board': board(button.dataset.day,button.dataset.set).catch(failure); break;
+    case 'confirmReplace': confirmReplace(); break;
+    case 'replaceDaily': replaceDaily(); break;
+    case 'account': openAccount(); break;
+    case 'confirmReset': confirmReset(); break;
+    case 'resetDaily': resetDaily(); break;
+    case 'stats': refresh().then(stats).catch(failure); break;
+    case 'share': share(); break;
+    case 'sound':
+      sound = !sound;
+      save('sound', sound);
+      toolbar();
+      chime([650,810]);
+      break;
+    case 'home':
+      if (round.phase === 'complete') {home(); refresh().catch(failure);}
+      else modal('Leave round?', `<p>${round.mode === 'daily' ? 'Your daily progress is saved. The timer keeps running on an open question.' : 'You’ll lose this practice round.'}</p>
+        <div class="actions"><button class="big" data-action="leave">Leave</button><button class="big gold" data-action="close">Keep playing</button></div>`);
+      break;
+    case 'leave': dialog.close(); home(); refresh().catch(failure); break;
+    case 'close': dialog.close(); break;
+  }
+});
+
+async function checkDay(force = false) {
+  if (pending || document.hidden) return;
+  if (round) {
+    if (round.mode === 'daily' && round.phase !== 'complete' && round.day !== dayKey(serverTime())) {
+      failure({newSet:true});
+    }
+    return;
+  }
+  if (!force && homeDay === dayKey(Date.now()+clockOffset)) return;
+  pending = true;
+  try {
+    const previousDay = homeDay;
+    await refresh();
+    if (dialog.open && $('.archive-list') && previousDay !== homeDay) await archive();
+  } catch(error) {
+    if (!dialog.open) failure(error);
+  } finally { pending = false; }
+}
+setInterval(checkDay, 1000);
+document.addEventListener('visibilitychange', () => checkDay(true));
+
+function fitKeyboard() {
+  if (window.visualViewport) {
+    document.documentElement.style.setProperty('--screen-height',window.visualViewport.height+'px');
+    document.documentElement.style.setProperty('--screen-top',window.visualViewport.offsetTop+'px');
+  }
+}
+window.visualViewport?.addEventListener('resize',fitKeyboard);
+window.visualViewport?.addEventListener('scroll',fitKeyboard);
+fitKeyboard();
+home();
+refresh().then(()=>{
+  if (round || dialog.open || gameHost) return;
+  if (profile.needsNickname) account();
+  else if (new URLSearchParams(location.search).has('daily')) {
+    history.replaceState(null,'','/');
+    if (!profile.signOut) account();
+    else modal('Daily challenge', `<p>${setLabel(profile)} · Five questions about Loomis</p>
+      <button class="big gold" data-action="daily">${dailyTitle()}</button>`);
+  }
+}).catch(failure);

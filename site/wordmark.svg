@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 75 14" shape-rendering="crispEdges">
+  <defs>
+    <path id="L" d="M0 0H3V7H7V10H0Z"/>
+    <path id="O" fill-rule="evenodd" d="M1 0H7V1H8V9H7V10H1V9H0V1H1ZM3 2V8H5V2Z"/>
+    <path id="M" d="M0 0H3V1H4V3H5V1H6V0H9V10H6V5H5V7H4V5H3V10H0Z"/>
+    <path id="I" d="M0 0H3V10H0Z"/>
+    <path id="N" d="M0 0H3V2H4V4H5V0H8V10H5V8H4V6H3V10H0Z"/>
+    <g id="title">
+      <use href="#L"/><use href="#O" x="8.5"/><use href="#O" x="18"/>
+      <use href="#M" x="27.5"/><use href="#I" x="38"/><use href="#L" x="42.5"/>
+      <use href="#I" x="51"/><use href="#O" x="55.5"/><use href="#N" x="65"/>
+    </g>
+    <linearGradient id="face" x2="0" y2="100%">
+      <stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fffcef"/>
+      <stop offset=".7" stop-color="#fcf1ce"/><stop offset=".9" stop-color="#fcf1ce"/>
+      <stop offset=".9" stop-color="#efc486"/>
+    </linearGradient>
+  </defs>
+  <use href="#title" stroke="#101c3d" stroke-width="2" y="1.8"/>
+  <use href="#title" stroke="#101c3d" stroke-width="2" y=".9"/>
+  <use href="#title" stroke="#101c3d" stroke-width="2"/>
+  <use href="#title" fill="#9e3344" y="1.35"/>
+  <use href="#title" fill="#e45d47" y=".68"/>
+  <use href="#title" fill="url(#face)"/>
+</svg>
