@@ -153,7 +153,7 @@ function home() {
       </div>
     </section>
     <footer class="home-footer">
-      <p class="credits">Created by <span>Tool_not_me</span> &amp; <span>Astra</span></p>
+      <p class="credits">Created by <span>Gavin Li</span> &amp; <span>GPT 6.3 Astra</span></p>
       <p class="location">${icon('pin')} Loomis Chaffee <span>·</span> Windsor, CT</p>
     </footer>`;
 }
