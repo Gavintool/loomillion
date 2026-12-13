@@ -636,15 +636,24 @@ function render() {
   }
 }
 
+const rarityDescriptions = {
+  Common: "On every tour guide's script.",
+  Uncommon: 'Was in the daily bulletin, but nobody reads it anyway.',
+  Rare: 'Out of the loop, needed a PER.',
+  Legendary: 'You know more than Ms. Soja herself.'
+};
+
 function reveal(index) {
   const result = round.results[index];
   const level = rarity(result);
+  const description = rarityDescriptions[tiers[level]];
   const answer = result.label || (result.outcome === 'timeout' ? 'Time’s up!' : 'Skipped');
   return `
     <section class="callout t${level}" role="status">
       <div class="answer plate">
         ${level ? `<div class="eyebrow">${tiers[level]}</div>` : ''}
         <h2>${escapeText(answer)}</h2>
+        ${description ? `<p class="rarity-description">${description}</p>` : ''}
       </div>
     </section>
     <div class="dock continue">
