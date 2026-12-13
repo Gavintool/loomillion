@@ -156,7 +156,7 @@ function instructions() {
       <li>Your pelican swims farther for rarer answers. After five questions, scroll below your total to review the accepted answers.</li>
     </ol>
     <p>New rounds start with four questions about everyday Loomis life. The fifth digs into school trivia. Try a campus nickname or an abbreviation.</p>
-    <p>Everyone plays the same daily questions. A new set starts at midnight in Windsor or when the host replaces the questions. Daily scores appear under your username. Unlimited draws from the other questions.</p>
+    <p>Everyone plays the same daily questions. A new set starts at midnight in Windsor or when the host replaces the questions. Daily scores show your username followed by your real name in brackets. Unlimited draws from the other questions.</p>
     <p class="fine">Rarity is an estimate. For names, tiers follow the source order. Faculty answers accept last names. We accept common variations, but some open-ended questions may have other valid answers. This fan game is unofficial.</p>
     <button class="big gold" data-action="close">Got it</button>`);
 }
@@ -202,7 +202,7 @@ async function board(dayFilter, setFilter) {
     <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
     ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${escapeText(row.nickname)}${row.realName ? ` <small>[${escapeText(row.realName)}]</small>` : ''}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
       : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
-    <p class="fine">Public names appear in brackets. Ties share a rank.</p>
+    <p class="fine">Real names appear in brackets. Ties share a rank.</p>
     <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
     <button class="big gold" data-action="${round ? 'close' : 'daily'}">${round ? 'Back to results' : active && current ? dailyTitle() : 'Open current daily'}</button>`);
 }
@@ -211,41 +211,64 @@ function dailyTitle() {
   return !profile.phase ? 'Play Daily' : profile.phase === 'complete' ? 'Daily Results' : 'Resume Daily';
 }
 
+function usernameField(value='') {
+  return `<label for="username">Username</label>
+    <input id="username" name="username" value="${escapeText(value)}" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>`;
+}
+
 function nameField(value='') {
-  return `<label for="nickname">Real name or nickname <small>Required · Public</small></label>
-    <input id="nickname" name="nickname" required maxlength="80" autocomplete="nickname" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="e.g. River Duck">
-    <p class="fine" id="name-visibility">Choose a name to show beside your username on public leaderboards immediately. A nickname is fine.</p>`;
+  return `<label for="real-name">Real name</label>
+    <input id="real-name" name="realName" required maxlength="80" autocomplete="name" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="Alex Lee">
+    <p class="fine" id="name-visibility">Both names appear immediately on public leaderboards. Luna may hide inappropriate names.</p>
+    <p class="fine">Leaderboard preview<br><strong id="name-preview"></strong></p>`;
+}
+
+function previewNames(form) {
+  const update=()=>{
+    const username=form.elements.username.value.trim() || 'Username';
+    const realName=form.elements.realName.value.trim() || 'Real name';
+    form.querySelector('#name-preview').textContent=username+' ['+realName+']';
+  };
+  form.addEventListener('input',update);
+  update();
 }
 
 function nameEditor(playAfter) {
   const form=$('#profile-name');
-  form.innerHTML=nameField(profile.realName)+`
+  form.innerHTML=usernameField(profile.nickname)+`
+    <p class="fine">Use this username to sign in. Start with a letter and use 3–18 letters, numbers or underscores.</p>`+nameField(profile.realName)+`
     <p role="status" class="fine"></p>
-    <button class="big" type="submit">${playAfter?'Save name & play':'Save public name'}</button>`;
+    <button class="big" type="submit">${playAfter?'Save & play':'Save changes'}</button>`;
+  previewNames(form);
   const feedback=form.querySelector('[role=status]');
   if (profile.nameStatus==='invalid') {
     feedback.className='feedback-error';
-    feedback.textContent='This name is hidden. Choose a different one and save. Your scores are still visible.';
+    feedback.textContent='Your real name is hidden. Correct it and save. Your scores are still visible.';
   }
   form.onsubmit=async event=>{
     event.preventDefault();
     if (pending) return;
     pending=true;
-    const input=form.querySelector('#nickname');
+    const {username,realName}=form.elements;
     const button=form.querySelector('button');
-    button.disabled=input.disabled=true;
+    button.disabled=username.disabled=realName.disabled=true;
     try {
-      const result=await api({type:'saveName',realName:input.value,showName:true});
-      profile.realName=result.realName;
-      profile.nameStatus=result.nameStatus;
-      input.value=result.realName || '';
+      const result=await api({type:'saveName',username:username.value.trim(),realName:realName.value,showName:true});
+      if (read('username')===profile.nickname || read('remember')===true) save('username',result.username);
+      Object.assign(profile,result);
+      username.value=result.username;
+      realName.value=result.realName;
+      $('#signed-in-user').textContent=result.username;
+      form.dispatchEvent(new Event('input'));
+      $('#name-required')?.remove();
+      if (result.usernameStatus!=='hidden') $('#hidden-username')?.remove();
       feedback.className='fine';
-      feedback.textContent='Public name saved.';
+      feedback.textContent='Changes saved.';
       if (playAfter) queueMicrotask(()=>start('daily'));
     } catch(e) {
       feedback.className='feedback-error';
       feedback.textContent=e.message;
-    } finally {pending=button.disabled=input.disabled=false;}
+    } finally {pending=button.disabled=username.disabled=realName.disabled=false;}
   };
 }
 
@@ -254,13 +277,12 @@ function authForm(signup,playAfter) {
   const submitLabel = signup ? 'Create account' : 'Sign in';
   modal(submitLabel, `
     <div class="welcome-player"><img src="/pelican.png" alt="">
-      ${signup ? 'Choose a username, public name and password. Only your password is private.' :
+      ${signup ? 'Choose a username and password and enter your real name.' :
         'Sign in to play Daily and save your scores.'}
     </div>
     <form id="auth" method="post">
-      <label for="username">Username</label>
-      <input id="username" name="username" value="${signup?'':escapeText(read('username')||'')}" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
-      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter. Usernames appear immediately. Luna may hide inappropriate names.</p>' : ''}
+      ${usernameField(signup?'':read('username')||'')}
+      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter.</p>' : ''}
       ${signup ? nameField() : ''}
       <label for="password">Password</label>
       <div class="password-field">
@@ -274,6 +296,7 @@ function authForm(signup,playAfter) {
     </form>
     <button class="switch-account set-link" id="switch-account">${signup ? 'Already registered? Sign in' : 'Create a new account'}</button>`);
   const form = $('#auth');
+  if (signup) previewNames(form);
   const feedback = $('#saved');
   const password = $('#password');
   const submit = form.querySelector('[type=submit]');
@@ -297,7 +320,7 @@ function authForm(signup,playAfter) {
       const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
       if (!form.isConnected || !dialog.open) return;
       const result = await api({type:signup?'signup':'login',username,password:password.value,
-        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#nickname').value,showName:true} : {})});
+        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:true} : {})});
       save('remember',keep);
       save('username',keep?username:'');
       if (keep && window.PasswordCredential && navigator.credentials?.store) {
@@ -345,9 +368,9 @@ function needsName() {
 function account(playAfter = false) {
   if (!profile.nickname) return authForm(false,playAfter);
   modal('My account', `
-    <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${escapeText(profile.nickname)}</strong></div></div>
-    ${profile.boardName && profile.usernameStatus==='hidden' ? `<p class="fine">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. Your username is hidden. Contact the game owner if this seems wrong.</p>` : ''}
-    ${needsName()?'<p class="fine">Choose a public name to play Daily.</p>':''}
+    <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong id="signed-in-user">${escapeText(profile.nickname)}</strong></div></div>
+    ${profile.boardName && profile.usernameStatus==='hidden' ? `<p class="fine" id="hidden-username">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. Your username is hidden. Contact the game owner if this seems wrong.</p>` : ''}
+    ${needsName()?'<p class="fine" id="name-required">Enter your real name to play Daily.</p>':''}
     <form id="profile-name"></form>
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
@@ -373,7 +396,7 @@ async function reviewUsernames() {
   const {items}=await api(null,'usernames');
   if (!dialog.open) return;
   modal('Review usernames', `
-    <p class="fine">Hide replaces a username with a Pelican alias. Restore shows a flagged nickname again. Scores stay visible.</p>
+    <p class="fine">Hide replaces a username with a Pelican alias. Restore shows a flagged real name again. Scores stay visible.</p>
     <div class="contribution"><label for="find-username">Search usernames</label>
       <input id="find-username" type="search" autocomplete="off" placeholder="All players"></div>
     <p class="fine" id="username-result" role="status"></p>
@@ -387,8 +410,8 @@ async function reviewUsernames() {
     list.innerHTML=matches.map(({username,status,needsCorrection})=>`
       <div class="row username-row">
         <div><strong>${escapeText(username)}</strong><div class="fine">${labels[status]}</div>
-          ${needsCorrection?`<div class="fine">Nickname hidden</div>
-            <button class="set-link" data-restore="${escapeText(username)}">Restore nickname</button>`:''}
+          ${needsCorrection?`<div class="fine">Real name hidden</div>
+            <button class="set-link" data-restore="${escapeText(username)}">Restore real name</button>`:''}
         </div>
         <div>${['approved','hidden'].filter(value=>value!==status).map(value=>
           `<button class="set-link" data-handle="${escapeText(username)}" data-status="${value}">${value==='approved'?'Show':'Hide'}</button>`).join('')}</div>
