@@ -236,12 +236,15 @@ function needsNameChoice() {
 function nameField(value='',show=false) {
   return `<label for="real-name">Real name <small>Required</small></label>
     <input id="real-name" name="realName" required maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
-    <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name on public leaderboards so everyone can see who won.</label>`;
+    <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name on public leaderboards so everyone can see who won. Luna checks shared names.</label>`;
 }
 
 function nameEditor(setup,playAfter=false) {
   const returning=!!profile.realName && !profile.nameRequired;
-  if (setup) modal(returning?'Share your name?':'Add your real name',`
+  if (setup && profile.correction) modal('Update your real name',`
+    <p>Your scores are saved but hidden from leaderboards. Enter your real name to bring them back. If this was a mistake, contact the game owner.</p>
+    <form id="profile-name"></form>`);
+  else if (setup) modal(returning?'Share your name?':'Add your real name',`
     <p>${returning?'Your saved name is private. You can show it beside your username on current and past leaderboards.':'Welcome back, '+escapeText(profile.nickname)+'! Enter your real name to continue. It stays private unless you choose to share it.'}</p>
     <form id="profile-name"></form>`);
   const form=$('#profile-name');
@@ -266,6 +269,7 @@ function nameEditor(setup,playAfter=false) {
       const showName=!skip && form.querySelector('#share-name').checked;
       const result=await api({type:'saveName',realName,showName});
       profile.nameRequired=false;
+      profile.correction=false;
       profile.showName=result.showName;
       form.querySelector('#share-name').checked=result.showName;
       profile.realName=result.realName;
@@ -403,7 +407,7 @@ async function reviewUsernames() {
   const {items}=await api(null,'usernames');
   if (!dialog.open) return;
   modal('Review usernames', `
-    <p class="fine">Only approved usernames appear on leaderboards. Everyone else gets a Pelican alias. Your decisions override Luna.</p>
+    <p class="fine">Hide replaces a username with a Pelican alias. Restore brings back scores hidden by a real-name check.</p>
     <div class="contribution"><label for="find-username">Search usernames</label>
       <input id="find-username" type="search" autocomplete="off" placeholder="All players"></div>
     <p class="fine" id="username-result" role="status"></p>
@@ -414,9 +418,12 @@ async function reviewUsernames() {
   function renderNames() {
     const query=search.value.trim().toLowerCase();
     const matches=items.filter(item=>item.username.toLowerCase().includes(query));
-    list.innerHTML=matches.map(({username,status})=>`
+    list.innerHTML=matches.map(({username,status,needsCorrection})=>`
       <div class="row username-row">
-        <div><strong>${escapeText(username)}</strong><div class="fine">${labels[status]}</div></div>
+        <div><strong>${escapeText(username)}</strong><div class="fine">${labels[status]}</div>
+          ${needsCorrection?`<div class="fine">Real name flagged · Scores hidden</div>
+            <button class="set-link" data-restore="${escapeText(username)}">Restore scores</button>`:''}
+        </div>
         <div>${['approved','hidden'].filter(value=>value!==status).map(value=>
           `<button class="set-link" data-handle="${escapeText(username)}" data-status="${value}">${value==='approved'?'Show':'Hide'}</button>`).join('')}</div>
       </div>`).join('') || '<p>No matching usernames.</p>';
@@ -424,12 +431,20 @@ async function reviewUsernames() {
   renderNames();
   search.oninput=renderNames;
   list.onclick=async event=>{
-    const button=event.target.closest('[data-handle]');
+    const button=event.target.closest('[data-handle],[data-restore]');
     if (!button || pending) return;
     const {handle:username,status}=button.dataset;
     pending=true;
     result.textContent='Saving…';
     try {
+      if (button.dataset.restore) {
+        const handle=button.dataset.restore;
+        await api({type:'restoreName',username:handle});
+        items.find(item=>item.username===handle).needsCorrection=false;
+        renderNames();
+        result.textContent=handle+' has been restored.';
+        return;
+      }
       await api({type:'moderateUsername',username,status});
       items.find(item=>item.username===username).status=status;
       renderNames();
