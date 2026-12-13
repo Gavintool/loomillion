@@ -80,7 +80,7 @@ export function newRound(catalog, mode, nowMs) {
   };
 }
 
-function answerKey(value) {
+export function answerKey(value) {
   return value.normalize('NFKD').toLowerCase().replace(/&/g, 'and').replace(/[^\p{L}\p{N}]/gu, '');
 }
 

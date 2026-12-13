@@ -1,3 +1,4 @@
+import {feedback,escapeText} from './feedback.js';
 import {dayKey, newRound, step, total, QUESTION_TIME} from '../lib/game.js';
 import {makeRiver} from './river.js';
 import {rarity, scores as tierScores, tiers} from '../lib/scoring.js';
@@ -55,6 +56,7 @@ function failure(error) {
 const $ = (selector) => document.querySelector(selector);
 const main = $('main');
 const dialog = $('dialog');
+const community=feedback({modal,api,dialog});
 const icons = {
   calendar:'M3 0h2v2h6V0h2v2h3v14H0V2h3z M2 6v8h12V6z M4 8h3v2H4z M9 8h3v2H9z M4 11h3v2H4z',
   trophy:'M3 1h10v1h3v5h-1v1h-2v1h-2v1H9v2h3v1h1v2H3v-2h1v-1h3v-2H5V9H3V8H1V7H0V2h3z M2 4v2h1v1h1V4z M12 4v3h1V6h1V4z',
@@ -138,6 +140,7 @@ function home() {
       <div class="modes">
         <button class="big gold" data-action="daily">${icon('play')}${dailyLabel}</button>
         <button class="big" data-action="practice">${icon('infinity')}Unlimited</button>
+        <button class="help-game" data-action="contribute">${icon('star')} Help improve Loomilion</button>
         <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
       </div>
     </section>
@@ -215,6 +218,42 @@ function dailyTitle() {
   return !profile.phase ? 'Play Daily' : profile.phase === 'complete' ? 'Daily Results' : 'Resume Daily';
 }
 
+function nameField(value='') {
+  return `<label for="real-name">Real name <small>Optional</small></label>
+    <input id="real-name" maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
+    <p class="fine">Your leaderboard still shows only your username.</p>`;
+}
+
+function nameEditor(setup,playAfter=false) {
+  if (setup) modal('Add your name?',`
+    <p>Welcome back, ${profile.nickname}! Would you like to add your real name to your profile?</p>
+    <form id="profile-name"></form>`);
+  const form=$('#profile-name');
+  form.innerHTML=nameField(profile.realName)+`
+    <p role="status" class="feedback-error"></p>
+    <button class="big ${setup?'gold':''}" type="submit">Save name</button>
+    ${setup?'<button class="switch-account set-link" type="submit" value="skip">Skip</button>':''}`;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if (pending) return;
+    pending=true;
+    const feedback=form.querySelector('[role=status]');
+    try {
+      const realName=event.submitter?.value==='skip'?'':form.querySelector('input').value;
+      const result=await api({type:'saveName',realName});
+      profile.realName=result.realName;
+      if (!form.isConnected || !dialog.open) return;
+      if (!setup) {
+        feedback.textContent=result.realName?'Name saved.':'Your name has been cleared.';
+        return;
+      }
+      dialog.close();
+    } catch(e) {feedback.textContent=e.message;return;}
+    finally {pending=false;}
+    if (playAfter) start('daily');
+  };
+}
+
 function authForm(signup,playAfter) {
   const owner = signup && !!ownerInvite;
   const submitLabel = signup ? 'Create account' : 'Sign in';
@@ -228,12 +267,13 @@ function authForm(signup,playAfter) {
       <label for="username">Username</label>
       <input id="username" name="username" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
       ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter.</p>' : ''}
+      ${signup ? nameField() : ''}
       <label for="password">Password</label>
       <div class="password-field">
-        <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="${signup ? 'new-password':'current-password'}" placeholder="${signup ? '12+ characters' : 'Your password'}" required>
+        <input id="password" name="password" type="password" minlength="5" maxlength="128" autocomplete="${signup ? 'new-password':'current-password'}" placeholder="${signup ? '5+ characters' : 'Your password'}" required>
         <button type="button" class="set-link" id="show-password">Show</button>
       </div>
-      ${signup ? '<p class="fine">Save your password. There’s no email recovery.</p>' : ''}
+      ${signup ? '<p class="fine">Use at least 5 characters. Save your password since there’s no email recovery.</p>' : ''}
       <p role="alert" id="saved"></p>
       <button class="big gold" type="submit">${submitLabel}${playAfter ? ' & play' : ''}</button>
     </form>
@@ -261,7 +301,7 @@ function authForm(signup,playAfter) {
       const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
       if (!form.isConnected || !dialog.open) return;
       const result = await api({type:signup?'signup':'login',username,password:password.value,
-        tabOnly:!enabled,...(owner ? {invite:ownerInvite} : {})});
+        tabOnly:!enabled,...(signup ? {realName:$('#real-name').value} : {}),...(owner ? {invite:ownerInvite} : {})});
       password.value='';
       tabSession = result.token || '';
       ownerInvite = undefined;
@@ -269,6 +309,7 @@ function authForm(signup,playAfter) {
       if (!profile.nickname) throw Error('Could not open your session. Sign in again.');
       if (!form.isConnected || !dialog.open) return;
       dialog.close();
+      if (profile.realName===null) return nameEditor(true,playAfter);
       if (owner) account();
     } catch(error) {
       feedback.textContent=error.message;
@@ -299,9 +340,11 @@ function account(playAfter = false) {
   if (!profile.nickname) return authForm(!!ownerInvite,playAfter);
   modal('My account', `
     <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${profile.nickname}</strong></div></div>
+    <form id="profile-name"></form>
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
       <h3 id="admin-title">Admin settings</h3>
+      <button class="big" data-action="inbox">Review suggestions</button>
       <div class="admin-set">
         <strong>Everyone</strong>
         <p class="fine">Replace today’s questions and clear today’s scores for everyone.</p>
@@ -312,6 +355,7 @@ function account(playAfter = false) {
       <button class="big" data-action="confirmReset" ${profile.phase ? '' : 'disabled'}>Reset my daily round</button>
     </section>` : ''}
     <button class="big" data-action="logout">Sign out</button>`);
+  nameEditor(false);
 }
 
 async function openAccount() {
@@ -452,6 +496,14 @@ async function act(type, text) {
     if (round.phase === 'reveal' && !rarity(round.results.at(-1))) chime([330,220]);
     if (round.phase === 'complete') chime([523,659,784,1047]);
     render();
+    if (round.phase==='complete' && before.phase!=='complete' && round.mode!=='replay') {
+      const finished=round;
+      setTimeout(()=>{
+        if (round===finished && !dialog.open && window.scrollY<50 && !pending) {
+          community.invite(finished.ids.map(id=>catalog.find(q=>q.id===id)));
+        }
+      },1250);
+    }
   } catch (error) {
     if (type === 'tick') {
       clearInterval(timer);
@@ -505,7 +557,7 @@ function render() {
     ${playing ? `
       <section class="prompt plate">
         <div class="eyebrow">${question.category} <span>·</span> ${question.difficulty}</div>
-        <h2 id="question">${question.question}</h2>
+        <h2 id="question">${escapeText(question.question)}</h2>
       </section>
       <form class="dock" autocomplete="off">
         <div id="message" role="status"></div>
@@ -538,7 +590,7 @@ function reveal(index) {
     <section class="callout t${level}" role="status">
       <div class="answer plate">
         ${level ? `<div class="eyebrow">${tiers[level]}</div>` : ''}
-        <h2>${answer}</h2>
+        <h2>${escapeText(answer)}</h2>
       </div>
     </section>
     <div class="dock continue">
@@ -576,8 +628,8 @@ function reviewItem(result, index) {
   }).join('');
   return `<article class="review plate t${level}">
     <div class="eyebrow">Question ${index+1} · ${level ? tiers[level] : result.outcome==='skip' ? 'Skipped' : 'Time’s up'}</div>
-    <h3>${q.question}</h3>
-    <div class="your-answer"><span>${result.label || 'No answer'}</span><b>${result.points} pts</b></div>
+    <h3>${escapeText(q.question)}</h3>
+    <div class="your-answer"><span>${escapeText(result.label) || 'No answer'}</span><b>${result.points} pts</b></div>
     <div class="review-tools">
       <details>
         <summary>${answers.length} accepted answers</summary>
@@ -586,12 +638,13 @@ function reviewItem(result, index) {
           const tier = rarity(a);
           const yours = result.label === a.label;
           return `<div class="key-row t${tier}${yours ? ' yours' : ''}">
-            <span>${a.label}${yours ? ' <small>✓ You</small>' : ''}</span>
+            <span>${escapeText(a.label)}${yours ? ' <small>✓ You</small>' : ''}</span>
             <span class="key-tier">${tiers[tier]}</span>
             <b>${a.points} pts</b>
           </div>`;
         }).join('')}
       </details>
+      <button class="missing" data-action="missing" data-id="${q.id}">+ Suggest a missing answer</button>
       <div class="sources">${sources}</div>
     </div>
   </article>`;
@@ -665,6 +718,9 @@ document.addEventListener('click', e => {
   if (action !== 'sound' && action !== 'skip') chime([520]);
   switch (action) {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
+    case 'contribute': community.homeForm(); break;
+    case 'inbox': community.inbox(); break;
+    case 'missing': community.form(round.ids.map(id=>catalog.find(q=>q.id===id)),button.dataset.id); break;
     case 'archive': archive(button.dataset.day).catch(failure); break;
     case 'next': case 'skip': act(action); break;
     case 'help': instructions(); break;
@@ -727,6 +783,7 @@ home();
 refresh().then(()=>{
   if (round || dialog.open) return;
   if (ownerInvite) authForm(true,false);
+  else if (profile.nickname && profile.realName===null) nameEditor(true);
   else if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
     if (!profile.nickname) account(true);

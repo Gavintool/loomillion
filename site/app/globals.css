@@ -411,3 +411,54 @@ dialog a.big {text-decoration:none}
   .location {display:none}
   .archive-link {font-size:14px;padding:6px 10px}
 }
+
+.help-game,.missing {
+  display:flex;justify-content:center;align-items:center;gap:8px;
+  border:3px solid var(--ink);border-radius:12px;background:#b82842;color:white;
+  min-height:46px;font-weight:950;font-size:clamp(15px,2vh,18px);
+  box-shadow:inset 0 -4px #831932,0 3px var(--ink);padding:6px 8px 9px;
+}
+.help-game svg {color:#ffd54c;width:16px}
+.breakdown .missing {background:#1b3965;color:#ffe384;box-shadow:none;border:1px solid #456289;margin-top:15px;width:100%;font-size:16px;padding:9px}
+.beta-intro {display:flex;align-items:center;gap:16px;color:var(--red);margin:14px 0;font:32px/1 var(--pixel)}
+.beta-intro img {width:24%}
+.contribution label {display:block;margin-top:15px;font-weight:900}
+.contribution label small {color:#525d70;font-weight:700}
+.contribution select,.contribution input,.contribution textarea {
+  display:block;min-width:0;width:100%;margin-top:6px;font:750 16px/1.25 'Nunito Variable',sans-serif;
+  padding:10px;color:var(--ink);background:white;border:2px solid var(--ink);border-radius:9px;
+}
+.contribution textarea {resize:vertical}
+.contribution .big {margin-top:17px}
+.chosen:not(:empty) {font-size:16px;color:var(--red);margin-top:6px}
+.chosen:empty,.feedback-error:empty {display:none}
+.feedback-error {font-size:15px;color:var(--red)}
+.queue button {
+  display:grid;gap:5px;text-align:left;width:100%;margin-top:12px;
+  background:white;padding:14px;border:2px solid var(--ink);border-radius:10px;
+  overflow-wrap:anywhere;
+}
+.queue small,.queue span {color:var(--red)}
+.review-choice {display:grid;grid-template-columns:1fr 44%;gap:5px}
+.review-choice select {font-size:14px;padding-inline:5px}
+@media(max-height:760px) {
+  .modes {gap:14px;margin-top:20px}
+  .home {padding-bottom:65px}
+  .help-game {min-height:40px;font-size:15px}
+}
+@media(orientation:landscape) and (max-height:520px) {
+  .home {padding:5px 0 10px}
+  .modes {width:min(80vw,490px);grid-template-columns:1fr 1fr;gap:12px}
+  .welcome {width:min(80vw,490px)}
+  .welcome h1 {width:68vh;margin:auto}
+  .mascot {width:18vh}
+  .archive-link,.help-game {font-size:13px;min-height:38px}
+}
+#profile-name label {display:block;margin:16px 0 5px}
+#profile-name .big {margin-top:14px}
+#profile-name .fine {margin-top:6px}
+label small {font-size:13px;color:#535972}
+dialog:has(#auth) {padding-block:20px 25px;max-height:94svh}
+#auth input,#profile-name input {padding-block:9px;font-size:17px}
+#auth label {margin-top:12px}
+#auth .switch-account,dialog:has(#auth) .switch-account {margin-top:10px}
