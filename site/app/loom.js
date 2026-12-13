@@ -152,7 +152,10 @@ function home() {
         <button class="archive-link" data-action="archive">${icon('calendar')}Daily archive</button>
       </div>
     </section>
-    <div class="location">${icon('pin')} Loomis Chaffee <span>·</span> Windsor, CT</div>`;
+    <footer class="home-footer">
+      <p class="credits">Created by <span>Tool_not_me</span> &amp; <span>Astra</span></p>
+      <p class="location">${icon('pin')} Loomis Chaffee <span>·</span> Windsor, CT</p>
+    </footer>`;
 }
 
 function modal(title, content) {

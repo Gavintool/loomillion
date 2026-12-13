@@ -65,7 +65,7 @@ header :focus-visible,.home :focus-visible {outline-color:white}
 .mascot svg:last-child {right:-17%;top:46%;width:8%;color:white;filter:none;animation-delay:-.45s}
 @keyframes shine {50%{transform:scale(.52)}}
 h1 {position:relative;filter:drop-shadow(0 5px 0 #142c5530)}
-.tagline,.location {
+.tagline,.home-footer {
   color:white;font-weight:1000;
   paint-order:stroke fill;-webkit-text-stroke:.18em var(--ink);
   text-shadow:0 .13em var(--ink),0 .18em .2em #12284f60;
@@ -79,7 +79,9 @@ h1 {position:relative;filter:drop-shadow(0 5px 0 #142c5530)}
 }
 .modes .big:active {box-shadow:inset 0 -4px var(--under),0 2px var(--ink)}
 .modes .big[data-action="practice"] svg {width:.78em;height:.78em}
-.location {position:absolute;bottom:3.7vh;display:flex;align-items:center;gap:9px;font-size:17px;letter-spacing:.01em}
+.home-footer {position:absolute;bottom:3vh;display:grid;justify-items:center;gap:4px;font-size:17px;letter-spacing:.01em}
+.credits span {color:#ffdf62}
+.location {display:flex;align-items:center;gap:9px;font-size:.9em}
 .location svg {filter:drop-shadow(0 2px 0 var(--ink));width:19px;height:19px}
 dialog {
   background:var(--cream);border:4px solid var(--ink);border-radius:20px;color:var(--ink);
@@ -127,7 +129,7 @@ dialog>.big {margin-top:22px}
   .tool {min-width:43px;height:43px;font-size:15px}
   .tool svg {width:20px;height:20px}
   #tools {gap:10px}
-  .location {font-size:15px}
+  .home-footer {font-size:15px}
   dialog {padding:22px 18px 28px}
   .big {font-size:27px;padding-inline:7px}
   dialog {font-size:16px}
@@ -139,7 +141,7 @@ dialog>.big {margin-top:22px}
   .mascot {width:min(25%,17vh)}
   .modes {gap:13px;margin-top:20px;width:240px}
   .modes .big {min-height:49px;font-size:28px}
-  .location {font-size:14px;bottom:12px}
+  .home-footer {font-size:14px}
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation:none!important;transition:none!important}
@@ -151,7 +153,6 @@ dialog>.big {margin-top:22px}
   .tagline {font-size:clamp(12px,3.6vh,17px);margin:5px auto 0;max-width:none}
   .modes {width:54vh;margin-top:4vh;gap:11px}
   .modes .big {min-height:12vh;font-size:7vh;border-width:3px}
-  .location {bottom:8px;font-size:12px}
   #left button[data-action="help"] {font-size:0;padding:0;min-width:43px}
   header {padding:12px}
   .tool {min-width:43px;height:43px}
@@ -406,7 +407,6 @@ dialog a.big {text-decoration:none}
 }
 @media(orientation:landscape) and (max-height:480px) {
   .home {padding:6px 0 12px}
-  .location {display:none}
   .archive-link {font-size:14px;padding:6px 10px}
 }
 
@@ -441,11 +441,14 @@ dialog a.big {text-decoration:none}
 .review-choice select {font-size:14px;padding-inline:5px}
 @media(max-height:760px) {
   .modes {gap:14px;margin-top:20px}
-  .home {padding-bottom:65px}
+  .home {padding-bottom:74px}
+  .home-footer {bottom:12px;gap:2px;font-size:15px}
   .help-game {min-height:40px;font-size:15px}
 }
 @media(orientation:landscape) and (max-height:520px) {
-  .home {padding:5px 0 10px}
+  .home {padding:5px 0 36px}
+  .home-footer {bottom:7px;font-size:14px}
+  .location {display:none}
   .modes {width:min(80vw,490px);grid-template-columns:1fr 1fr;gap:12px}
   .welcome {width:min(80vw,490px)}
   .welcome h1 {width:68vh;margin:auto}
