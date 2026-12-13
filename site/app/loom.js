@@ -224,7 +224,7 @@ async function board(dayFilter, setFilter) {
     <div class="board-date">${active ? '' : 'Archived · '}${day} · ${count} ${count === 1 ? 'player' : 'players'}</div>
     ${count ? `<div class="board">${rows.map(row => `<div class="row rank ${row.mine ? 'picked' : ''}"><b>#${row.rank}</b><span>${escapeText(row.nickname)}${row.realName ? ` <small>[${escapeText(row.realName)}]</small>` : ''}${row.mine ? ' (you)' : ''}</span><b>${row.score} pts</b></div>`).join('')}</div>`
       : active ? '<p>No scores yet. Finish all five questions to take the first spot.</p>' : '<p>No one finished this daily.</p>'}
-    <p class="fine">Ties share a rank. Names in brackets appear only when players choose to share them.</p>
+    <p class="fine">Names in brackets are public. Older accounts may show only a username until their next sign-in.</p>
     <button class="big" data-action="archive" data-day="${day}">${icon('calendar')} Daily archive</button>
     <button class="big gold" data-action="${round ? 'close' : 'daily'}">${round ? 'Back to results' : active && current ? dailyTitle() : 'Open current daily'}</button>`);
 }
@@ -233,31 +233,22 @@ function dailyTitle() {
   return !profile.phase ? 'Play Daily' : profile.phase === 'complete' ? 'Daily Results' : 'Resume Daily';
 }
 
-function needsNameChoice() {
-  return profile.nameRequired || (profile.realName && profile.showName===null);
-}
-
-function nameField(value='',show=false) {
-  return `<label for="real-name">Real name <small>Required</small></label>
-    <input id="real-name" name="realName" required maxlength="80" autocomplete="name" value="${escapeText(value || '')}" placeholder="Your name">
-    <label class="share-name"><input type="checkbox" id="share-name" ${show?'checked':''}> Show my name on public leaderboards so everyone can see who won. Luna checks shared names.</label>`;
+function nameField(value='') {
+  return `<label for="real-name">Real name <small>Required · Public</small></label>
+    <input id="real-name" name="realName" required maxlength="80" autocomplete="name" aria-describedby="name-visibility" value="${escapeText(value || '')}" placeholder="Your name">
+    <p class="fine" id="name-visibility">Anyone can see this name beside your username on current and past leaderboards. Luna checks names.</p>`;
 }
 
 function nameEditor(setup,playAfter=false) {
-  const returning=!!profile.realName && !profile.nameRequired;
-  if (setup && profile.correction) modal('Update your real name',`
-    <p>Your scores are saved but hidden from leaderboards. Enter your real name to bring them back. If this was a mistake, contact the game owner.</p>
-    <form id="profile-name"></form>`);
-  else if (setup) modal(returning?'Share your name?':'Add your real name',`
-    <p>${returning?'Your saved name is private. You can show it beside your username on current and past leaderboards.':'Welcome back, '+escapeText(profile.nickname)+'! Enter your real name to continue. It stays private unless you choose to share it.'}</p>
+  if (setup) modal(profile.correction?'Update your real name':'Add your real name',`
+    <p>${profile.correction?'Your scores are saved but hidden. Enter your real name to restore them. If this was a mistake, contact the game owner.':'Enter your real name to continue playing with this account.'}</p>
     <form id="profile-name"></form>`);
   const form=$('#profile-name');
-  form.innerHTML=nameField(profile.realName,profile.showName)+`
+  form.innerHTML=nameField(setup?'':profile.realName)+`
     <p role="status" class="feedback-error"></p>
     <button class="big ${setup?'gold':''}" type="submit">Save name</button>
-    ${setup && returning?'<button class="switch-account set-link" type="submit" value="skip">Keep private</button>':''}
-    ${setup && !returning?'<button class="switch-account set-link" type="button" data-action="logout">Sign out</button>':''}`;
-  if (setup && !returning) {
+    ${setup?'<button class="switch-account set-link" type="button" data-action="logout">Sign out</button>':''}`;
+  if (setup) {
     form.dataset.required='true';
     dialog.querySelector('[data-action=close]').remove();
     form.querySelector('#real-name').focus();
@@ -268,18 +259,14 @@ function nameEditor(setup,playAfter=false) {
     pending=true;
     const feedback=form.querySelector('[role=status]');
     try {
-      const skip=event.submitter?.value==='skip';
-      const realName=skip ? (profile.realName||'') : form.querySelector('#real-name').value;
-      const showName=!skip && form.querySelector('#share-name').checked;
-      const result=await api({type:'saveName',realName,showName});
+      const realName=form.querySelector('#real-name').value;
+      const result=await api({type:'saveName',realName,showName:true});
       profile.nameRequired=false;
       profile.correction=false;
-      profile.showName=result.showName;
-      form.querySelector('#share-name').checked=result.showName;
       profile.realName=result.realName;
       if (!form.isConnected || !dialog.open) return;
       if (!setup) {
-        feedback.textContent=result.showName?'Your name is visible on leaderboards.':'Name saved privately.';
+        feedback.textContent='Your leaderboard name has been updated.';
         return;
       }
       await refresh();
@@ -297,7 +284,7 @@ function authForm(signup,playAfter) {
   const submitLabel = signup ? 'Create account' : 'Sign in';
   modal(submitLabel, `
     <div class="welcome-player"><img src="/pelican.png" alt="">
-      ${signup ? 'One account per player. Your real name stays private unless you share it.' :
+      ${signup ? 'One account per player. Use your real name for the leaderboard.' :
         'Sign in to play Daily and save your scores.'}
     </div>
     <form id="auth" method="post">
@@ -340,7 +327,7 @@ function authForm(signup,playAfter) {
       const enabled = (await api(null,'cookie')).enabled || (await api(null,'cookie')).enabled;
       if (!form.isConnected || !dialog.open) return;
       const result = await api({type:signup?'signup':'login',username,password:password.value,
-        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:$('#share-name').checked} : {})});
+        remember:keep,tabOnly:!enabled,...(signup ? {realName:$('#real-name').value,showName:true} : {})});
       save('remember',keep);
       save('username',keep?username:'');
       if (keep && window.PasswordCredential && navigator.credentials?.store) {
@@ -355,7 +342,7 @@ function authForm(signup,playAfter) {
       if (!profile.nickname) throw Error('Could not open your session. Sign in again.');
       if (!form.isConnected || !dialog.open) return;
       dialog.close();
-      if (needsNameChoice()) return nameEditor(true,playAfter);
+      if (profile.nameRequired) return nameEditor(true,playAfter);
     } catch(error) {
       feedback.textContent=error.message;
       return;
@@ -865,7 +852,7 @@ fitKeyboard();
 home();
 refresh().then(()=>{
   if (round || dialog.open) return;
-  if (profile.nickname && needsNameChoice()) nameEditor(true);
+  if (profile.nickname && profile.nameRequired) nameEditor(true);
   else if (new URLSearchParams(location.search).has('daily')) {
     history.replaceState(null,'','/');
     if (!profile.nickname) account(true);
