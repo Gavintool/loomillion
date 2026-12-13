@@ -295,7 +295,7 @@ function authForm(signup,playAfter) {
     <form id="auth" method="post">
       <label for="username">Username</label>
       <input id="username" name="username" value="${signup?'':escapeText(read('username')||'')}" maxlength="18" minlength="3" pattern="[A-Za-z][A-Za-z0-9_]{2,17}" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="RiverRunner" required>
-      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter.</p>' : ''}
+      ${signup ? '<p class="fine">3–18 letters, numbers or underscores. Start with a letter. Luna checks usernames before they appear on leaderboards.</p>' : ''}
       ${signup ? nameField() : ''}
       <label for="password">Password</label>
       <div class="password-field">
@@ -377,12 +377,14 @@ function account(playAfter = false) {
   if (!profile.nickname) return authForm(false,playAfter);
   if (profile.nameRequired) return nameEditor(true,playAfter);
   modal('My account', `
-    <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${profile.nickname}</strong></div></div>
+    <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong>${escapeText(profile.nickname)}</strong></div></div>
+    ${profile.boardName && profile.usernameStatus!=='approved' ? `<p class="fine">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. ${profile.usernameStatus==='hidden'?'Your username is hidden. Contact the game owner if this seems wrong.':'Your username is awaiting review.'}</p>` : ''}
     <form id="profile-name"></form>
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
       <h3 id="admin-title">Admin settings</h3>
       <button class="big" data-action="inbox">Review suggestions</button>
+      <button class="big" data-action="usernames">Review usernames</button>
       <div class="admin-set">
         <strong>Everyone</strong>
         <p class="fine">Replace today’s questions and clear today’s scores for everyone.</p>
@@ -394,6 +396,47 @@ function account(playAfter = false) {
     </section>` : ''}
     <button class="big" data-action="logout">Sign out</button>`);
   nameEditor(false);
+}
+
+async function reviewUsernames() {
+  if (!profile.admin) return;
+  const {items}=await api(null,'usernames');
+  if (!dialog.open) return;
+  modal('Review usernames', `
+    <p class="fine">Only approved usernames appear on leaderboards. Everyone else gets a Pelican alias. Your decisions override Luna.</p>
+    <div class="contribution"><label for="find-username">Search usernames</label>
+      <input id="find-username" type="search" autocomplete="off" placeholder="All players"></div>
+    <p class="fine" id="username-result" role="status"></p>
+    <div id="username-list"></div>
+    <button class="big" data-action="account">Back to account</button>`);
+  const search=$('#find-username'), list=$('#username-list'), result=$('#username-result');
+  const labels={review:'Needs your review',pending:'Waiting for Luna',hidden:'Hidden',approved:'Visible'};
+  function renderNames() {
+    const query=search.value.trim().toLowerCase();
+    const matches=items.filter(item=>item.username.toLowerCase().includes(query));
+    list.innerHTML=matches.map(({username,status})=>`
+      <div class="row username-row">
+        <div><strong>${escapeText(username)}</strong><div class="fine">${labels[status]}</div></div>
+        <div>${['approved','hidden'].filter(value=>value!==status).map(value=>
+          `<button class="set-link" data-handle="${escapeText(username)}" data-status="${value}">${value==='approved'?'Show':'Hide'}</button>`).join('')}</div>
+      </div>`).join('') || '<p>No matching usernames.</p>';
+  }
+  renderNames();
+  search.oninput=renderNames;
+  list.onclick=async event=>{
+    const button=event.target.closest('[data-handle]');
+    if (!button || pending) return;
+    const {handle:username,status}=button.dataset;
+    pending=true;
+    result.textContent='Saving…';
+    try {
+      await api({type:'moderateUsername',username,status});
+      items.find(item=>item.username===username).status=status;
+      renderNames();
+      result.textContent=username+(status==='approved'?' is now visible.':' is now hidden.');
+    } catch(error) { result.textContent=error.message; }
+    finally { pending=false; }
+  };
 }
 
 async function openAccount() {
@@ -735,6 +778,7 @@ document.addEventListener('click', e => {
     case 'daily': case 'practice': case 'replay': start(action,button.dataset.day,button.dataset.set); break;
     case 'contribute': community.homeForm(); break;
     case 'inbox': community.inbox(); break;
+    case 'usernames': reviewUsernames().catch(failure); break;
     case 'missing': community.form(round.ids.map(id=>catalog.find(q=>q.id===id)),button.dataset.id); break;
     case 'archive': archive(button.dataset.day).catch(failure); break;
     case 'next': case 'skip': act(action); break;
