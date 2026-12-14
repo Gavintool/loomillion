@@ -18,6 +18,7 @@ svg {display:block;width:1em;height:1em;flex:none;shape-rendering:crispEdges}
 .landscape {
   position:fixed;inset:0;z-index:-1;
   background:linear-gradient(#101e3b29,#101e3b29),url('/campus.png') center / 100% 100% no-repeat;
+  background-image:linear-gradient(#101e3b29,#101e3b29),image-set(url('/campus.webp') type('image/webp'),url('/campus.png') type('image/png'));
 }
 header {
   position:absolute;inset:0 0 auto;z-index:1;display:flex;align-items:center;justify-content:space-between;
@@ -53,7 +54,7 @@ header :focus-visible,.home :focus-visible {outline-color:white}
 .welcome {text-align:center;width:min(55vw,83vh,820px)}
 .mascot {position:relative;width:25%;margin:0 auto -1.55%;z-index:0}
 .mascot img,h1 img {display:block;width:100%}
-.mascot img {animation:breathe 3.5s ease-in-out infinite;transform-origin:bottom}
+.mascot img {aspect-ratio:auto 4/3;animation:breathe 3.5s ease-in-out infinite;transform-origin:bottom}
 @keyframes breathe {50% {transform:scale(1.015,.975)}}
 .mascot svg {
   position:absolute;color:#ffdf56;filter:drop-shadow(0 2px #db852c);width:14%;height:auto;
