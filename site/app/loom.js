@@ -631,10 +631,10 @@ function countdown() {
   $('.dock').classList.toggle('urgent', left <= 5000);
 }
 
-function steps(index) {
+function steps(index,celebrate = false) {
   return round.ids.map((id,i)=>{
     const result = round.results[i];
-    const status = result ? 't'+rarity(result) : i===index ? 'current' : '';
+    const status = i===index && (celebrate || !result) ? 'current' : result ? 't'+rarity(result) : '';
     return `<i class="${status}"></i>`;
   }).join('');
 }
@@ -654,15 +654,17 @@ function render(celebrate = false) {
     document.body.classList.add('on-river');
     main.className = 'crossing';
     main.innerHTML = `<canvas aria-hidden="true" id="scene"></canvas><div class="play-ui"></div>`;
-    river = makeRiver($('#scene'),chime);
+    river = makeRiver($('#scene'),audio.checkpoint);
   }
   const question = catalog.find(q => q.id === currentId());
   const index = round.ids.indexOf(question.id);
   const playing = round.phase === 'playing';
+  const score = total(round);
+  const shown = celebrate ? score-round.results.at(-1).points : score;
   $('.play-ui').innerHTML = `
-    <div class="round-score">${icon('trophy')}<span>Score</span> ${escapeText(total(round))}</div>
+    <div class="round-score">${icon('trophy')}<span>Score</span> <b>${escapeText(shown)}</b></div>
     <div class="hud">
-      <div class="squares" aria-hidden="true">${steps(index)}</div>
+      <div class="squares" aria-hidden="true">${steps(index,celebrate)}</div>
       <div>${round.mode === 'daily' ? 'Daily' : round.mode === 'replay' ? 'Replay' : 'Unlimited'} · ${index+1} of ${round.ids.length}</div>
     </div>
     ${playing ? `
@@ -678,9 +680,11 @@ function render(celebrate = false) {
         <button type="button" class="skip" data-action="skip">Skip</button>
       </form>` : reveal(index, celebrate)}
   `;
-  river.update(round,$('.callout'),celebrate);
-  const award = $('.award');
-  if (award) setTimeout(()=>award.remove(),1100);
+  river.update(round,$('.callout'),celebrate ? ()=>{
+    $('.squares .current').className='t'+rarity(round.results[index]);
+    $('.round-score b').textContent=score;
+    $('.round-score').classList.add('scored');
+  } : null);
   if (playing) {
     $('form').onsubmit = event => {
       event.preventDefault();

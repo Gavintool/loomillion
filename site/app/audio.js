@@ -61,7 +61,7 @@ export function gameAudio(read,save) {
   window.addEventListener('pagehide',pause);
   window.addEventListener('pageshow',()=>{if (activated) unlock();});
 
-  async function chime(notes) {
+  async function play(schedule) {
     if (!enabled || document.hidden || !context) return;
     // A tap may reach the game before WebKit finishes resuming audio.
     if (context.state!=='running') {
@@ -69,23 +69,42 @@ export function gameAudio(read,save) {
       try { await context.resume(); } catch { return; }
       if (!enabled || document.hidden || context.state!=='running' || performance.now()-requested>500) return;
     }
-    notes.forEach((hz,i)=>{
-      const start=context.currentTime+i*.09;
-      const oscillator=context.createOscillator();
-      const gain=context.createGain();
-      oscillator.type='triangle';
-      oscillator.frequency.value=hz;
-      oscillator.connect(gain).connect(output);
-      gain.gain.setValueAtTime(0,start);
-      gain.gain.linearRampToValueAtTime(.13,start+.006);
-      gain.gain.exponentialRampToValueAtTime(.001,start+.29);
-      oscillator.start(start);
-      oscillator.stop(start+.30);
+    schedule(context.currentTime);
+  }
+
+  function tone(start,hz,volume,decay,type='sine') {
+    const oscillator=context.createOscillator();
+    const gain=context.createGain();
+    oscillator.type=type;
+    oscillator.frequency.value=hz;
+    oscillator.connect(gain).connect(output);
+    gain.gain.setValueAtTime(0,start);
+    gain.gain.linearRampToValueAtTime(volume,start+.006);
+    gain.gain.exponentialRampToValueAtTime(.001,start+decay);
+    oscillator.start(start);
+    oscillator.stop(start+decay+.01);
+  }
+
+  function chime(notes) {
+    return play(start=>notes.forEach((hz,i)=>tone(start+i*.09,hz,.13,.29,'triangle')));
+  }
+
+  function checkpoint(tier,landed) {
+    const hz=[440,587.33,659.26,739.99,880,1174.66][tier];
+    return play(start=>{
+      tone(start,hz,.083,landed ? 1.2 : .77);
+      tone(start,hz*2.004,.021,.36);
+      tone(start,hz*3.01,.009,.22);
+      if (landed) {
+        tone(start+.045,hz/2,.052,1.12);
+        tone(start+.095,hz*.75,.034,.95);
+      }
     });
   }
 
   return {
     chime,
+    checkpoint,
     get enabled(){return enabled;},
     get playingMusic(){return enabled && music;},
     toggleSound() {

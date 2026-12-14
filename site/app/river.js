@@ -1,13 +1,34 @@
-import { rarity } from '../lib/scoring.js';
+import { rarity, scores } from '../lib/scoring.js';
 const colors = ['#91a6cf','#f4f6ff','#73f8b5','#61e8ff','#e2a1ff','#ffdb57'];
 const shore = new Image();
 shore.src = '/riverbank.png';
 const palette = { k:'#0d1638', w:'#fffde9', s:'#abc8f4', b:'#5c77a4', a:'#ffbf24', r:'#b62643', h:'#ff5661', o:'#f18014' };
 
-export function makeRiver(canvas, chime) {
+const winAdvance = .046;
+const launch = 200;
+const firstFlag = 860;
+const flagInterval = 460;
+
+function swimFrame(anim, elapsed) {
+  const {level, stride} = anim;
+  const leg = elapsed < firstFlag ? Math.max(0,(elapsed-launch)/(firstFlag-launch))
+    : 1 + (elapsed-firstFlag)/flagInterval;
+  const tick = Math.min(level,Math.floor(leg));
+  const age = elapsed - (firstFlag+(tick-1)*flagInterval);
+  const phase = Math.min(leg,level) % 1;
+  const progress = tick + phase - .65*Math.sin(phase*2*Math.PI)/(2*Math.PI);
+  const speed = tick === level ? 0 : Math.min(1,leg*3)*(.52+.48*Math.sin(phase*Math.PI));
+  const pull = Math.sin(Math.PI*Math.min(1,elapsed/launch));
+  const glide = tick === level ? Math.max(0,1-age/580)**2 : 1;
+  const lead = Math.min(1,progress)*(winAdvance+.016*stride*glide)-.023*pull;
+  const bounce = tick ? Math.sin(Math.PI*Math.min(1,age/300)) : 0;
+  return {tick,age,progress,speed,bounce,pull,lead};
+}
+
+export function makeRiver(canvas, checkpoint) {
   const c = canvas.getContext('2d');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let width, height, previous = 0, anim, frame, lastCue, then = -1;
+  let width, height, previous = 0, wins = 0, anim, frame, then = -1;
   let tag;
   let zoom = 1;
   const rect = (x,y,w,h,color) => {
@@ -20,11 +41,11 @@ export function makeRiver(canvas, chime) {
     for (let i=0;i<row.length;i++) if (palette[row[i]]) rect(x+i,y+j,1,1,palette[row[i]]);
   });
 
-  function bird(x,y,t,speed) {
+  function bird(x,y,t,speed,lift) {
     const bob = Math.sin(t*.004) + speed*Math.sin(t*.025)*1.6;
     const kick = Math.sin(t*(speed ? .022 : .003));
     c.save();
-    c.translate(Math.round(x),Math.round(y+bob));
+    c.translate(Math.round(x),Math.round(y+bob-lift));
     zoom = Math.min(1.5,Math.max(1, height/305));
     for(let j=0;j<2;j++) for(let i=0;i<17;i++) {
       const dy = (j===0 ? -15 : -12) + Math.sin(i*.35-t*.008)*1.6 + i*(.25-j*.39);
@@ -52,7 +73,7 @@ export function makeRiver(canvas, chime) {
     rect(x-11,y+4,15,1,'#7cb7f5');
   }
 
-  function river(t, travel) {
+  function river(t, travel, glow, pulse) {
     const h = height * .59;
     const w = Math.max(width,h*2.6);
     const offset = (travel*width*.045 + (w-width)*.11) % (2*w);
@@ -72,6 +93,14 @@ export function makeRiver(canvas, chime) {
     water.addColorStop(.55,'#123363');
     water.addColorStop(1,'#050e27');
     rect(0,h*.8,width,height,water);
+    if (glow) {
+      const light = c.createLinearGradient(0,h*.68,0,height);
+      light.addColorStop(0,glow+'00');
+      light.addColorStop(.32,glow);
+      light.addColorStop(1,glow+'00');
+      c.globalAlpha=.09+.12*pulse;
+      rect(0,0,width,height,light);
+    }
     for (let i=0;i<60;i++) {
       c.globalAlpha=.34+.3*Math.sin(i*13+t*.002);
       rect((i*53.13)%width,height*(.01+i*31%26/100),1,1,'#fffbe5');
@@ -82,7 +111,9 @@ export function makeRiver(canvas, chime) {
       const y=height*(.48+depth*.48);
       const x=((i*137.1 - travel*width*(.08+.14*depth)+Math.sin(t*.001+i)*4)%span+span)%span-20;
       c.globalAlpha=(.22+.17*Math.sin(t*.003+i*9))*(1-depth*.65);
-      rect(x,y,2+i%12+depth*9,1,i%9?'#70bcef':'#ffc996');
+      const glint = glow && i%4===0;
+      if (glint) c.globalAlpha *= 1+1.5*pulse;
+      rect(x,y,2+i%12+depth*9,1,glint ? glow : i%9?'#70bcef':'#ffc996');
     }
     c.globalAlpha=1;
     for (let i=0;i<8;i++) {
@@ -100,6 +131,41 @@ export function makeRiver(canvas, chime) {
     }
   }
 
+  function flags(x,y,swim) {
+    const {progress,tick,age} = swim;
+    const spacing = width*anim.stride*.23;
+    c.font = '17px "Jersey 10", monospace';
+    c.textAlign = 'center';
+    for (let i=1;i<scores.length;i++) {
+      const post = Math.round(x+(i-progress)*spacing);
+      if (post < -40 || post > width+12) continue;
+      c.globalAlpha = tick===anim.level ? Math.max(0,1-age/240) : 1;
+      rect(post-5,y-1,13,2,'#9de9ff');
+      rect(post-1,y-32,3,32,palette.k);
+      rect(post,y-31,1,29,palette.w);
+      rect(post+1,y-31,29,18,palette.k);
+      rect(post+1,y-29,27,14,colors[i]);
+      rect(post-1,y-34,3,3,colors[i]);
+      c.fillStyle=palette.k;
+      c.fillText(scores[i],post+14,Math.round(y-17),25);
+    }
+    c.globalAlpha=1;
+  }
+
+  function splash(x,y,color,age,level) {
+    const p = age/(level ? 680 : 330);
+    if (p>=1) return;
+    const radius = (level ? 52 : 28)*p;
+    c.globalAlpha=1-p;
+    for (const side of [-1,1]) rect(x+side*radius-7,y+2,14,2,color);
+    for (let i=0;i<14+level*9;i++) {
+      const dx = Math.cos(i*139)*(16+p*(24+i%13*5));
+      const dy = -4*p*(1-p)*(12+i%9*(level ? 6 : 2));
+      rect(x+dx,y+dy,1+i%3,2+i%3,i%3 ? color : palette.w);
+    }
+    c.globalAlpha=1;
+  }
+
   function draw(now) {
     if (!canvas.isConnected) return;
     const reduced = motion.matches;
@@ -107,7 +173,7 @@ export function makeRiver(canvas, chime) {
     if (!reduced) frame = requestAnimationFrame(draw);
     if (!reduced && now-then < 30) return;
     then = now;
-    const scale = Math.max(1.5,Math.min(3,canvas.clientWidth/475));
+    const scale = Math.max(1.25,Math.min(3,canvas.clientHeight/305,Math.max(1.5,canvas.clientWidth/475)));
     const w = Math.round(canvas.clientWidth/scale);
     const h = Math.round(canvas.clientHeight/scale);
     if (w !== width || h !== height) {
@@ -115,43 +181,39 @@ export function makeRiver(canvas, chime) {
       canvas.height = height = h;
       c.imageSmoothingEnabled = false;
     }
-    const level = anim?.level || 0;
-    const elapsed = reduced ? Infinity : now-(anim?.start || 0);
-    const duration = 360 + level*60;
-    const p = level ? Math.min(1,elapsed/duration) : 1;
-    const progress = .5-.5*Math.cos(p*Math.PI);
-    const travel = previous + level*progress;
-    const speed = level ? Math.sin(p*Math.PI) : 0;
-    const fraction = .20 + travel*.024 + speed*.055;
+    if (reduced && anim) anim.start = -Infinity;
+    const swim = anim && swimFrame(anim,now-anim.start);
+    const travel = previous + (swim ? swim.progress*anim.stride : 0);
+    const fraction = .17 + wins*winAdvance + travel*.008 + (swim?.lead || 0);
     const x = width*fraction;
     const y = height*.655+Math.sin(t*.003)*1.2;
-    river(t,travel);
-    const color = colors[level];
-    const tick = Math.floor(level*progress);
-    if (tick>lastCue && level) {
-      lastCue=tick;
-      chime([395*2**(tick/5)]);
-    }
-    if (level) {
-      for(let i=0;i<55;i++){
-        const age=(t/690+i*.037)%1;
-        const dx = -age*(30+(i%13)*8)*speed;
-        const dy = (age*age-age)*(i%7*8+20)*speed;
-        c.globalAlpha=(1-age)*speed;
-        rect(x-14+dx,y+dy+Math.cos(i)*3,1+i%4,1+i%2,i%2?color:'#dffaff');
+    const speed = swim?.speed || 0;
+    const landed = !swim || swim.tick===anim.level;
+    const glow = swim?.tick ? colors[swim.tick] : null;
+    river(t,travel,glow,swim?.bounce);
+    if (swim) {
+      const {tick,age} = swim;
+      if (tick>anim.lastCue) {
+        anim.lastCue=tick;
+        checkpoint(tick,landed);
+        if (landed) anim.onLand();
+        else if (glow) tag.style.setProperty('--checkpoint',glow);
       }
-      if (p===1 && !reduced) {
-        const age=(elapsed-duration)/440;
-        if(age<1) for(let i=0;i<level*13;i++) {
-          c.globalAlpha=1-age;
-          rect(x+Math.cos(i*139)*(15+age*(22+i%85)),y-10-age*(40+i%75)+age*age*98,2,2+i%3,i%3?color:'#fff');
-        }
+      if (!landed || age<240) flags(x,y+3,swim);
+      if (tick) splash(x,y,glow,age,landed ? tick : 0);
+      if (speed) for(let i=0;i<55;i++){
+        const trail=(t/690+i*.037)%1;
+        const dx = -trail*(36+(i%13)*9)*speed;
+        const dy = (trail*trail-trail)*(i%7*8+20)*speed;
+        c.globalAlpha=(1-trail)*speed;
+        rect(x-14+dx,y+dy+Math.cos(i)*3,1+i%4,1+i%2,i%2 && glow ? glow :'#dffaff');
       }
     }
     c.globalAlpha=1;
-    bird(x,y,t,speed);
+    const lift = swim ? swim.bounce*(landed ? 8 : 6)-swim.pull*3 : 0;
+    bird(x,y,t,speed,lift);
     if(tag) {
-      tag.classList.toggle('landed', p===1);
+      tag.classList.toggle('landed',landed);
       const center = canvas.clientWidth*fraction;
       const margin = tag.offsetWidth/2 + 12;
       const left = Math.max(margin, Math.min(center,canvas.clientWidth-margin));
@@ -170,12 +232,22 @@ export function makeRiver(canvas, chime) {
   const observer = new ResizeObserver(redraw);
   observer.observe(canvas);
   return {
-    update(round, label, celebrate) {
+    update(round, label, onLand) {
       tag=label;
-      const results=round.results;
-      anim=tag && celebrate ? {start:performance.now(),level:rarity(results.at(-1))} : null;
-      previous=results.reduce((n,r)=>n+rarity(r),0)-(anim?.level||0);
-      lastCue=-1;
+      previous=0;
+      anim=null;
+      wins=0;
+      for (const result of round.results) {
+        const level=rarity(result);
+        if (!level) continue;
+        const stride=1.55+.2*wins;
+        if (onLand && result===round.results.at(-1)) {
+          anim={start:performance.now(),level,stride,lastCue:-1,onLand};
+        } else {
+          previous+=level*stride;
+          wins++;
+        }
+      }
       redraw();
     },
     destroy() {
