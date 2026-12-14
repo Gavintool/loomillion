@@ -117,7 +117,8 @@ export function makeRiver(canvas, chime) {
     }
     const level = anim?.level || 0;
     const elapsed = reduced ? Infinity : now-(anim?.start || 0);
-    const p = level ? Math.min(1,elapsed/(600+level*235)) : 1;
+    const duration = 360 + level*60;
+    const p = level ? Math.min(1,elapsed/duration) : 1;
     const progress = .5-.5*Math.cos(p*Math.PI);
     const travel = previous + level*progress;
     const speed = level ? Math.sin(p*Math.PI) : 0;
@@ -140,7 +141,7 @@ export function makeRiver(canvas, chime) {
         rect(x-14+dx,y+dy+Math.cos(i)*3,1+i%4,1+i%2,i%2?color:'#dffaff');
       }
       if (p===1 && !reduced) {
-        const age=(elapsed-600-level*235)/1000;
+        const age=(elapsed-duration)/440;
         if(age<1) for(let i=0;i<level*13;i++) {
           c.globalAlpha=1-age;
           rect(x+Math.cos(i*139)*(15+age*(22+i%85)),y-10-age*(40+i%75)+age*age*98,2,2+i%3,i%3?color:'#fff');
@@ -169,10 +170,10 @@ export function makeRiver(canvas, chime) {
   const observer = new ResizeObserver(redraw);
   observer.observe(canvas);
   return {
-    update(round, label) {
+    update(round, label, celebrate) {
       tag=label;
       const results=round.results;
-      anim=tag ? {start:performance.now(),level:rarity(results.at(-1))} : null;
+      anim=tag && celebrate ? {start:performance.now(),level:rarity(results.at(-1))} : null;
       previous=results.reduce((n,r)=>n+rarity(r),0)-(anim?.level||0);
       lastCue=-1;
       redraw();

@@ -59,6 +59,7 @@ const main = $('main');
 const dialog = $('dialog');
 const community=feedback({modal,api,dialog});
 const icons = {
+  check:'M1 7h3v2h2v2h1V9h2V7h2V5h2V3h3v4h-2v2h-2v2h-2v2H8v2H5v-2H3v-2H1z',
   bug:'M4 0h2v2h4V0h2v2h-1v2h2v2h2V4h1v4h-3v1h3v2h-3v1h2v3h-2v-1h-2v1H5v-1H3v1H1v-3h2v-1H0V9h3V8H0V4h1v2h2V4h2V2H4z M5 6v1h6V6z M7 9v4h2V9z',
   calendar:'M3 0h2v2h6V0h2v2h3v14H0V2h3z M2 6v8h12V6z M4 8h3v2H4z M9 8h3v2H9z M4 11h3v2H4z',
   trophy:'M3 1h10v1h3v5h-1v1h-2v1h-2v1H9v2h3v1h1v2H3v-2h1v-1h3v-2H5V9H3V8H1V7H0V2h3z M2 4v2h1v1h1V4z M12 4v3h1V6h1V4z',
@@ -600,7 +601,11 @@ async function act(type, text) {
     }
     if (round.phase === 'reveal' && !rarity(round.results.at(-1))) chime([330,220]);
     if (round.phase === 'complete') chime([523,659,784,1047]);
-    render();
+    const result = round.results.at(-1);
+    const celebrate = before.phase === 'playing' && round.phase === 'reveal'
+      && round.results.length === before.results.length + 1
+      && result.id === action.id && result.outcome === 'correct';
+    render(celebrate);
     if (round.phase==='complete' && before.phase!=='complete' && round.mode!=='replay') {
       const finished=round;
       setTimeout(()=>{
@@ -642,7 +647,7 @@ function clearRiver() {
   window.scrollTo(0,0);
 }
 
-function render() {
+function render(celebrate = false) {
   clearInterval(timer);
   if (round.phase === 'complete') return results();
   if (!river) {
@@ -655,6 +660,7 @@ function render() {
   const index = round.ids.indexOf(question.id);
   const playing = round.phase === 'playing';
   $('.play-ui').innerHTML = `
+    <div class="round-score">${icon('trophy')}<span>Score</span> ${escapeText(total(round))}</div>
     <div class="hud">
       <div class="squares" aria-hidden="true">${steps(index)}</div>
       <div>${round.mode === 'daily' ? 'Daily' : round.mode === 'replay' ? 'Replay' : 'Unlimited'} · ${index+1} of ${round.ids.length}</div>
@@ -670,9 +676,11 @@ function render() {
         <div class="entry"><input aria-labelledby="question" id="guess" placeholder="Type one answer…" maxlength="100" spellcheck="false" autocorrect="off" autocapitalize="off" enterkeyhint="send" required></div>
         <button class="swim-button" type="submit">Swim</button>
         <button type="button" class="skip" data-action="skip">Skip</button>
-      </form>` : reveal(index)}
+      </form>` : reveal(index, celebrate)}
   `;
-  river.update(round,$('.callout'));
+  river.update(round,$('.callout'),celebrate);
+  const award = $('.award');
+  if (award) setTimeout(()=>award.remove(),1100);
   if (playing) {
     $('form').onsubmit = event => {
       event.preventDefault();
@@ -694,16 +702,18 @@ const rarityDescriptions = {
   Legendary: 'You know more than Ms. Soja herself.'
 };
 
-function reveal(index) {
+function reveal(index, celebrate) {
   const result = round.results[index];
   const level = rarity(result);
+  const correct = result.outcome === 'correct';
   const description = rarityDescriptions[tiers[level]];
   const answer = result.label || (result.outcome === 'timeout' ? 'Time’s up!' : 'Skipped');
   return `
-    <section class="callout t${level}" role="status">
+    <section class="callout t${level}${correct ? ' correct' : ''}${celebrate ? ' celebrate' : ''}" role="status">
+      ${celebrate && result.points > 0 ? `<div class="award">${icon('star')}+${escapeText(result.points)}${icon('star')}</div>` : ''}
       <div class="answer plate">
-        ${level ? `<div class="eyebrow">${tiers[level]}</div>` : ''}
-        <h2>${escapeText(answer)}</h2>
+        ${correct ? `<div class="eyebrow">${icon('check')}Correct!${level ? ` <span>· ${tiers[level]}</span>` : ''}</div>` : ''}
+        <h2${answer.length > 36 ? ' class="long-answer"' : ''}>${escapeText(answer)}</h2>
         ${description ? `<p class="rarity-description">${description}</p>` : ''}
       </div>
     </section>
