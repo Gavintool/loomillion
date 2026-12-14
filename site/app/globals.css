@@ -326,7 +326,7 @@ dialog a.big {text-decoration:none}
 @keyframes score-pop {
   0% {transform:translateY(8px) scale(.7)}
   16% {transform:translateY(-6px) scale(1.1)}
-  30%,72% {transform:translateY(-3px)}
+  30%,72% {transform:translateY(-3px);opacity:1}
   100% {transform:translateY(-22px);opacity:0}
 }
 .finished .landscape {background-size:max(100vw,1560px) auto}
