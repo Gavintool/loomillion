@@ -27,7 +27,7 @@ function swimFrame(anim, elapsed) {
   const glide = tick === level ? Math.max(0,1-age/580)**2 : 1;
   const lead = Math.min(1,progress)*(winAdvance+.016*stride*glide)-.023*pull;
   const bounce = tick ? Math.sin(Math.PI*Math.min(1,age/300)) : 0;
-  return {tick,age,progress,speed,bounce,pull,lead,shake};
+  return {tick,age,progress,speed,bounce,pull,lead,shake,launch,windup};
 }
 
 export function makeRiver(canvas, checkpoint) {
@@ -171,6 +171,33 @@ export function makeRiver(canvas, checkpoint) {
     c.globalAlpha=1;
   }
 
+  function charge(x,y,windup,sinceLaunch) {
+    const burst = Math.max(0,sinceLaunch/160);
+    if (burst>=1) return;
+    const light = c.createRadialGradient(x,y,0,x,y,48);
+    light.addColorStop(0,'#fffde9');
+    light.addColorStop(.45,'#51eaff');
+    light.addColorStop(1,'#16bfff00');
+    c.globalAlpha = windup*.85*(1-burst);
+    rect(x-48,y-48,96,96,light);
+    for (let i=0;i<18;i++) {
+      const angle = i*2.4;
+      const p = Math.max(0,(windup-(i%5)*.1)/(1-(i%5)*.1));
+      const radius = 19+(1-p)*(36+i%4*6);
+      const dx = Math.cos(angle)*radius-burst*(40+i%7*9);
+      const dy = Math.sin(angle)*radius*(.72+burst);
+      c.globalAlpha = Math.min(1,p*4)*(1-burst);
+      const size = i%3 ? 2 : 3;
+      const color = i%3 ? '#89fbff' : '#ffdf60';
+      rect(x+dx,y+dy,size+burst*9,size,color);
+      if (i%3===0) {
+        rect(x+dx-2,y+dy+1,7,1,palette.w);
+        rect(x+dx+1,y+dy-2,1,7,palette.w);
+      }
+    }
+    c.globalAlpha=1;
+  }
+
   function draw(now) {
     if (!canvas.isConnected) return;
     const reduced = motion.matches;
@@ -200,11 +227,12 @@ export function makeRiver(canvas, checkpoint) {
       const {tick,age} = swim;
       if (tick>anim.lastCue) {
         anim.lastCue=tick;
-        checkpoint(tick,landed);
+        checkpoint(tick,landed,swim.launch);
         if (landed) anim.onLand();
         else if (glow) tag.style.setProperty('--checkpoint',glow);
       }
       if (!landed || age<240) flags(x,y+3,swim);
+      if (!tick) charge(x,y-14,swim.windup,now-anim.start-swim.launch);
       if (tick) splash(x,y,glow,age,landed ? tick : 0);
       if (speed) for(let i=0;i<55;i++){
         const trail=(t/690+i*.037)%1;

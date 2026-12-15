@@ -89,8 +89,37 @@ export function gameAudio(read,save) {
     return play(start=>notes.forEach((hz,i)=>tone(start+i*.09,hz,.13,.29,'triangle')));
   }
 
-  function checkpoint(tier,landed) {
-    const hz=[440,587.33,659.26,739.99,880,1174.66][tier];
+  function charge(start,duration) {
+    const launch=start+duration;
+    for (const [type,from,to,volume] of [
+      ['triangle',147,880,.105],
+      ['sawtooth',78,440,.039],
+      ['sine',294,1760,.03]
+    ]) {
+      const voice=context.createOscillator();
+      const gain=context.createGain();
+      voice.type=type;
+      voice.connect(gain).connect(output);
+      voice.frequency.setValueAtTime(from,start);
+      voice.frequency.exponentialRampToValueAtTime(to,launch);
+      voice.frequency.exponentialRampToValueAtTime(from*.65,launch+.11);
+      gain.gain.setValueAtTime(0,start);
+      for (const peak of [.08,.42,.68,.87,1]) {
+        const time=start+duration*peak;
+        const amplitude=volume*(.45+.55*peak);
+        gain.gain.linearRampToValueAtTime(amplitude,time);
+        gain.gain.linearRampToValueAtTime(amplitude*.1,time+duration*.07);
+      }
+      gain.gain.exponentialRampToValueAtTime(.001,launch+.12);
+      voice.start(start);
+      voice.stop(launch+.13);
+    }
+    tone(launch,147,.11,.23);
+  }
+
+  function checkpoint(tier,landed,launchMs) {
+    if (!tier) return play(start=>charge(start,launchMs/1000));
+    const hz=[0,587.33,659.26,739.99,880,1174.66][tier];
     return play(start=>{
       tone(start,hz,.083,landed ? 1.2 : .77);
       tone(start,hz*2.004,.021,.36);
