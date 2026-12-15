@@ -89,44 +89,47 @@ export function gameAudio(read,save) {
     return play(start=>notes.forEach((hz,i)=>tone(start+i*.09,hz,.13,.29,'triangle')));
   }
 
-  function charge(start,duration) {
-    const launch=start+duration;
-    for (const [type,from,to,volume] of [
-      ['triangle',147,880,.105],
-      ['sawtooth',78,440,.039],
-      ['sine',294,1760,.03]
-    ]) {
-      const voice=context.createOscillator();
-      const gain=context.createGain();
-      voice.type=type;
-      voice.connect(gain).connect(output);
-      voice.frequency.setValueAtTime(from,start);
-      voice.frequency.exponentialRampToValueAtTime(to,launch);
-      voice.frequency.exponentialRampToValueAtTime(from*.65,launch+.11);
-      gain.gain.setValueAtTime(0,start);
-      for (const peak of [.08,.42,.68,.87,1]) {
-        const time=start+duration*peak;
-        const amplitude=volume*(.45+.55*peak);
-        gain.gain.linearRampToValueAtTime(amplitude,time);
-        gain.gain.linearRampToValueAtTime(amplitude*.1,time+duration*.07);
-      }
-      gain.gain.exponentialRampToValueAtTime(.001,launch+.12);
-      voice.start(start);
-      voice.stop(launch+.13);
-    }
-    tone(launch,147,.11,.23);
+  const checkpointHz=[440,587.33,659.26,739.99,880,1174.66];
+
+  function rise(start,duration,from,to,volume) {
+    const voice=context.createOscillator();
+    const gain=context.createGain();
+    voice.connect(gain).connect(output);
+    voice.frequency.setValueAtTime(from,start);
+    voice.frequency.exponentialRampToValueAtTime(to,start+duration);
+    gain.gain.setValueAtTime(0,start);
+    gain.gain.linearRampToValueAtTime(volume,start+duration*.85);
+    gain.gain.exponentialRampToValueAtTime(.001,start+duration+.24);
+    voice.start(start);
+    voice.stop(start+duration+.25);
   }
 
   function checkpoint(tier,landed,launchMs) {
-    if (!tier) return play(start=>charge(start,launchMs/1000));
-    const hz=[0,587.33,659.26,739.99,880,1174.66][tier];
+    const hz=checkpointHz[tier];
     return play(start=>{
-      tone(start,hz,.083,landed ? 1.2 : .77);
-      tone(start,hz*2.004,.021,.36);
-      tone(start,hz*3.01,.009,.22);
+      if (!tier) {
+        const duration=launchMs/1000;
+        tone(start,220,.066,.57);
+        tone(start,440,.017,.3);
+        tone(start+duration*.32,293.66,.052,.52);
+        tone(start+duration*.65,369.99,.046,.48);
+        rise(start,duration,246.94,hz,.048);
+        tone(start+duration,hz,.076,.72);
+        tone(start+duration+.075,hz*2,.016,.55);
+        return;
+      }
+      tone(start,hz,.078+tier*.005,landed ? 1.2 : .77);
+      tone(start,hz*2.004,.02,.36);
+      tone(start,hz*3.01,.007,.22);
       if (landed) {
         tone(start+.045,hz/2,.052,1.12);
         tone(start+.095,hz*.75,.034,.95);
+        if (tier>=3) tone(start+.14,hz*1.5,.026,.8);
+        if (tier===5) tone(start+.21,hz*2,.022,1.05);
+      } else {
+        rise(start,.45,hz/2,checkpointHz[tier+1]/2,.028+tier*.006);
+        tone(start+.23,hz*1.001,.012+tier*.003,.44);
+        if (tier>=3) tone(start+.345,hz*2,.012,.34);
       }
     });
   }
