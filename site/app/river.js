@@ -5,24 +5,29 @@ shore.src = '/riverbank.png';
 const palette = { k:'#0d1638', w:'#fffde9', s:'#abc8f4', b:'#5c77a4', a:'#ffbf24', r:'#b62643', h:'#ff5661', o:'#f18014' };
 
 const winAdvance = .046;
-const launch = 200;
 const firstFlag = 860;
 const flagInterval = 460;
 
 function swimFrame(anim, elapsed) {
   const {level, stride} = anim;
+  const quickSwim = level <= 2;
+  const launch = quickSwim ? 400 : 200;
   const leg = elapsed < firstFlag ? Math.max(0,(elapsed-launch)/(firstFlag-launch))
     : 1 + (elapsed-firstFlag)/flagInterval;
   const tick = Math.min(level,Math.floor(leg));
   const age = elapsed - (firstFlag+(tick-1)*flagInterval);
   const phase = Math.min(leg,level) % 1;
   const progress = tick + phase - .65*Math.sin(phase*2*Math.PI)/(2*Math.PI);
-  const speed = tick === level ? 0 : Math.min(1,leg*3)*(.52+.48*Math.sin(phase*Math.PI));
-  const pull = Math.sin(Math.PI*Math.min(1,elapsed/launch));
+  const speed = tick === level ? 0 : Math.min(1,leg*(quickSwim ? 9 : 3))*(.52+.48*Math.sin(phase*Math.PI));
+  const windup = Math.min(1,elapsed/launch);
+  const pull = quickSwim
+    ? 2*Math.sin(windup*Math.PI/2)*Math.max(0,1-leg*3)**2
+    : Math.sin(Math.PI*windup);
+  const shake = quickSwim && elapsed < launch ? 4*windup*Math.sin(windup*6*Math.PI) : 0;
   const glide = tick === level ? Math.max(0,1-age/580)**2 : 1;
   const lead = Math.min(1,progress)*(winAdvance+.016*stride*glide)-.023*pull;
   const bounce = tick ? Math.sin(Math.PI*Math.min(1,age/300)) : 0;
-  return {tick,age,progress,speed,bounce,pull,lead};
+  return {tick,age,progress,speed,bounce,pull,lead,shake};
 }
 
 export function makeRiver(canvas, checkpoint) {
@@ -211,7 +216,7 @@ export function makeRiver(canvas, checkpoint) {
     }
     c.globalAlpha=1;
     const lift = swim ? swim.bounce*(landed ? 8 : 6)-swim.pull*3 : 0;
-    bird(x,y,t,speed,lift);
+    bird(x+(swim?.shake || 0),y,t,speed,lift);
     if(tag) {
       tag.classList.toggle('landed',landed);
       const center = canvas.clientWidth*fraction;

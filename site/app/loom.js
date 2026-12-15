@@ -275,7 +275,6 @@ function nameEditor(playAfter) {
       $('#signed-in-user').textContent=result.username;
       form.dispatchEvent(new Event('input'));
       $('#heading').textContent='My account';
-      $('#name-required')?.remove();
       if (result.usernameStatus!=='hidden') $('#hidden-username')?.remove();
       feedback.className='fine';
       feedback.textContent='Changes saved.';
@@ -387,7 +386,6 @@ function account(playAfter = false) {
   modal(promptName?title:'My account', `
     <div class="welcome-player"><img src="/pelican.png" alt=""><div>Signed in as <strong id="signed-in-user">${escapeText(profile.nickname)}</strong></div></div>
     ${profile.boardName && profile.usernameStatus==='hidden' ? `<p class="fine" id="hidden-username">You appear as <b>${escapeText(profile.boardName)}</b> on leaderboards. Your username is hidden. Contact the game owner if this seems wrong.</p>` : ''}
-    ${promptName?'<p class="fine" id="name-required">Daily requires a public real name.</p>':''}
     <form id="profile-name"></form>
     ${tabSession ? '<p class="fine">Cookies are blocked. Refreshing this tab will sign you out.</p>' : ''}
     ${profile.admin ? `<section class="admin" aria-labelledby="admin-title">
